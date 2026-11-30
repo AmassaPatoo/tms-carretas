@@ -2,10 +2,10 @@
    Os dados vêm sempre do Supabase (precisa de internet); aqui guardamos só
    os arquivos do app para abrir rápido e mesmo com sinal fraco.
    Ao publicar uma versão nova, aumente o número da VERSAO. */
-const VERSAO = 'plataforma-v42';
+const VERSAO = 'plataforma-v43';
 const ARQUIVOS = [
   './', './index.html', './config.js', './manifest.webmanifest',
-  './core/plataforma.js', './core/inicio.js', './core/inicio.css', './vendor/supabase.js',
+  './core/plataforma.js', './core/premium.css', './core/inicio.js', './core/inicio.css', './vendor/supabase.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
   './modulos/carreta/index.html', './modulos/carreta/app.js', './modulos/carreta/cte-leitor.js', './modulos/carreta/styles.css',
   './modulos/carreta/cte.css', './modulos/carreta/motorista.css',
