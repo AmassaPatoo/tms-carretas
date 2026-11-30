@@ -58,3 +58,22 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .pg-solto small{text-transform:none;letter-spacing:0}
 @media (max-width:640px){.pg-linha{grid-template-columns:1fr}.pg-acoes{justify-content:flex-start}}
 .conteudo > .card + .card{margin-top:14px}
+
+/* benefícios dos planos no cadastro da assinatura */
+.pl-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 8px;color:var(--navy,#0c3446)}
+.pl-grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:900px){.pl-grade{grid-template-columns:1fr}}
+.pl-card{position:relative;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;color:var(--ink,#1b2b36);opacity:.8}
+.pl-card.on{opacity:1;border:2px solid #2d9a5a;box-shadow:0 0 0 3px rgba(45,154,90,.12)}
+.pl-card small{font-size:11.5px;color:var(--muted);letter-spacing:.3px}
+.pl-atual{position:absolute;top:10px;right:10px;font-size:11px;font-weight:800;color:#1e8a50;background:#e8f6ee;border-radius:999px;padding:2px 8px}
+.pl-preco{font-size:22px;font-weight:800;margin:4px 0}
+.pl-preco span{font-size:13px;font-weight:600;color:var(--muted);margin-left:4px}
+.pl-card p{font-size:12.5px;margin:0 0 8px;color:var(--muted)}
+.pl-card ul{list-style:none;margin:0;padding:8px 0 0;border-top:1px solid var(--line);font-size:13px}
+.pl-card li{padding:3px 0 3px 20px;position:relative}
+.pl-card li::before{content:'✓';position:absolute;left:0;color:#1e8a50;font-weight:800}
+.pl-card li.nao{color:var(--muted)}
+.pl-card li.nao::before{content:'✕';color:#b9c3cb}
+.pl-impl{border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:13px}
+.pl-card.on small{display:block;padding-right:84px}

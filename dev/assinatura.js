@@ -18,6 +18,34 @@
   const EMP = new URLSearchParams(location.search).get('empresa');
   // Essencial/Profissional/Empresarial travam recursos (migração 017). Outros nomes = tudo liberado.
   const PLANOS = [['Essencial', 59.90], ['Profissional', 89.90], ['Empresarial', 149.90], ['Lançamento', 79.90], ['Cortesia', 0]];
+  // O que cada plano libera no sistema (o banco obedece a isso: migração 017_planos.sql).
+  const BENEFICIOS = {
+    Essencial: { titulo: 'Presença digital', implantacao: 149.90, para: 'Pequenos comerciantes que querem começar a vender pela internet.', itens: [
+      'Loja virtual personalizada (cores, textos, topo)', 'Até 50 produtos', 'Pedidos pelo WhatsApp (botão em cada produto)', 'Painel administrativo',
+      '1 pessoa no painel', '1 imagem fixa no topo do site', 'Hospedagem e segurança', 'Manutenção técnica'],
+      fora: ['Carrinho, Pix e controle de estoque', 'Aba Pedidos', 'Banners que alternam', 'Relatórios, financeiro e domínio próprio'] },
+    Profissional: { titulo: 'Gestão de vendas', implantacao: 249.90, para: 'Empresas que querem profissionalizar as vendas e organizar a operação.', itens: [
+      'Tudo do Essencial', 'Até 500 produtos', 'Carrinho de compras', 'Pagamento via Pix (com desconto opcional)', 'Controle de estoque com reserva automática',
+      'Gerenciamento de pedidos (aba Pedidos)', 'Banners promocionais: até 6 imagens alternando no topo', 'Até 3 pessoas no painel', 'Suporte técnico'],
+      fora: ['Relatórios de vendas', 'Controle financeiro', 'Domínio próprio'] },
+    Empresarial: { titulo: 'Gestão completa', implantacao: 399.90, para: 'Empresas que precisam de mais controle comercial e administrativo.', itens: [
+      'Tudo do Profissional', 'Catálogo ampliado: até 5.000 produtos', 'Controle financeiro (contas a pagar e receber; vendas do site entram sozinhas)',
+      'Relatórios de vendas (faturamento, ticket médio, mais vendidos, melhores clientes)', 'Gestão de funcionários: equipe sem limite', 'Domínio próprio .com.br', 'Suporte prioritário'],
+      fora: [] }
+  };
+  function detalhePlano(sel) {
+    const nomes = Object.keys(BENEFICIOS), valor = n => (PLANOS.find(([x]) => x === n) || [])[1];
+    const livre = !nomes.includes(sel);
+    return `<div class="pl-cab"><b>O que cada plano libera</b>${livre ? `<span class="ass-selo ok">${sel ? esc(sel) : 'Sem plano'}: tudo liberado</span>` : ''}</div>
+      <div class="pl-grade">${nomes.map(n => { const b = BENEFICIOS[n]; return `<div class="pl-card${sel === n ? ' on' : ''}">
+        ${sel === n ? '<span class="pl-atual">Plano atual</span>' : ''}
+        <small>${esc(n.toUpperCase())} — ${esc(b.titulo.toUpperCase())}</small>
+        <div class="pl-preco">${dinheiro(valor(n))}<span>/mês</span></div>
+        <p>${esc(b.para)}</p>
+        <ul>${b.itens.map(i => `<li>${esc(i)}</li>`).join('')}${b.fora.map(i => `<li class="nao">${esc(i)}</li>`).join('')}</ul>
+        <div class="pl-impl">Implantação: <b>${dinheiro(b.implantacao)}</b></div></div>`; }).join('')}</div>
+      <p class="sub" style="font-size:12px;margin:6px 0 0">Outros nomes (Lançamento, Cortesia) ou sem plano = tudo liberado. A mudança de plano vale na hora, depois de <b>Salvar cadastro</b>; nada é apagado ao descer de plano.</p>`;
+  }
   const FORMAS = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão', transferencia: 'Transferência', boleto: 'Boleto', outro: 'Outro' };
   const AVISO_DIAS = 7;
   const st = { emp: null, ass: {}, pags: [] };
@@ -165,6 +193,7 @@
           <label>Cliente desde<input name="inicio" type="date" required value="${esc(inicio())}"></label>
           <label>Responsável pelo pagamento<input name="resp_nome" maxlength="120" value="${esc(a.resp_nome || '')}" placeholder="Nome de quem paga"></label>
           <label>Contato do responsável<input name="resp_contato" maxlength="120" value="${esc(a.resp_contato || '')}" placeholder="(92) 99999-9999"></label>
+          <div class="full pl-det" id="planoDet">${detalhePlano(planoSel)}</div>
           <label class="full">Anotação<input name="obs" maxlength="500" value="${esc(a.obs || '')}" placeholder="Ex.: paga no Pix todo dia 10; implantação R$ 150 paga em 30/11"></label>
           <p class="sub full" style="margin:0;font-size:12.5px">Mudar "Cliente desde" muda as datas das mensalidades. Pagamentos já marcados ficam guardados e aparecem em "fora da agenda".</p>
           <div class="dev-acoes full"><button class="btn sm auto pri">Salvar cadastro</button></div>
@@ -244,6 +273,7 @@
   document.addEventListener('change', ev => {
     if (ev.target.id !== 'selPlano') return;
     const o = ev.target.selectedOptions[0]; if (o && o.dataset.valor != null) ev.target.form.elements.valor.value = valorBR(o.dataset.valor);
+    $('#planoDet').innerHTML = detalhePlano(ev.target.value);
   });
   document.addEventListener('submit', async ev => {
     if (ev.target.id !== 'fAss') return;
