@@ -203,6 +203,16 @@ function lerServicos(t) {
 let KCART = 'ke-site-cart-' + SLUG, KPED = 'ke-site-pedidos-' + SLUG;
 
 let L = null, PRODUTOS = [], OBRAS = [], versao = 0;
+/* PRÉVIA: o painel (Loja / Site → ⚙️ Site) abre esta página num quadro com ?previa=1 e manda
+   o que está sendo digitado, ainda sem salvar. Só aceita mensagens da própria plataforma. */
+const PREVIA = new URLSearchParams(location.search).has('previa');
+let RASCUNHO = null;
+function aplicarRascunho() { if (!PREVIA || !RASCUNHO || !L) return; Object.assign(L, RASCUNHO.loja || {}); if (RASCUNHO.tema) L.tema = RASCUNHO.tema; }
+if (PREVIA) addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || e.data.tipo !== 'ke-previa') return;
+  RASCUNHO = e.data; if (!L) return;
+  aplicarRascunho(); cabecalho(); render();
+});
 let page = 'Materiais', cat = 'Todos', detailId = null, checkoutMethod = 'pix', ultimoPedido = null;
 let cart = ler(KCART, {});
 
@@ -225,7 +235,7 @@ async function carregar(primeira) {
   if (error) { if (primeira) foraDoAr('Não foi possível carregar a loja agora. Verifique sua internet e tente de novo.'); return; }
   if (!data) { foraDoAr('Esta loja não está disponível no momento.'); return; }
   const antes = new Map(PRODUTOS.map(p => [p.id, p.price + '|' + p.disponivel]));
-  L = data.loja; versao = L.versao;
+  L = data.loja; versao = L.versao; aplicarRascunho();
   PRODUTOS = data.produtos.map(p => ({ ...p, price: Number(p.preco), disponivel: Number(p.disponivel), photos: (p.fotos || []).filter(safePhoto) }));
   OBRAS = data.obras.map(o => { const midia = [...(o.fotos || []), ...(o.videos || [])].filter(safePhoto);
     return { ...o, midia, photos: midia.filter(u => !isVideo(u)), videos: midia.filter(isVideo) }; });

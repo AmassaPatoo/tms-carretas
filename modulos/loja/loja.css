@@ -69,3 +69,14 @@ a.tb-btn{text-decoration:none}
 
 .fotos.larga{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 .fotos.larga .f,.fotos.larga .add{aspect-ratio:16/9}
+
+/* aba Site: configurações à esquerda, prévia ao vivo do site à direita */
+body.com-previa main,body.com-previa .abas{max-width:1800px}
+.site-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:14px;align-items:start}
+.site-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.site-prev{position:sticky;top:160px;min-width:0}
+.site-prev .card h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.prev-modos{margin-left:auto;display:flex;gap:6px}
+.prev-caixa{position:relative;height:calc(100vh - 290px);min-height:420px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#f3f1ec}
+.prev-caixa iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;background:#fff}
+@media (max-width:1100px){.site-split{grid-template-columns:1fr}.site-prev{position:static;order:-1}.prev-caixa{height:60vh}}

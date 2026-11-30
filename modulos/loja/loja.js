@@ -104,6 +104,7 @@ function contadores() {
 
 /* ---------------- render ---------------- */
 function render() {
+  if (UI.aba !== 'site') document.body.classList.remove('com-previa');
   document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.aba === UI.aba));
   document.querySelectorAll('#abas [data-rot]').forEach(el => { el.textContent = nomeAba(el.dataset.rot); });
   contadores();
@@ -462,7 +463,8 @@ async function telaSite() {
     try { const m = await ok(db.from('core_empresa_modulos').select('config').eq('empresa_id', EMP).eq('modulo', 'orcamentos').maybeSingle()); pixOrc = (m && m.config && m.config.pix) || {}; } catch (e) {}
   }
   const v = (k, d) => esc(c[k] ?? d ?? '');
-  $('#conteudo').innerHTML = `
+  document.body.classList.toggle('com-previa', !!CFG);
+  $('#conteudo').innerHTML = `${CFG ? '<div class="site-split"><div class="site-col">' : ''}
     ${CFG ? `<div class="card"><h2>🌐 Endereço do site</h2>
       <div class="aviso ${CFG.publicado ? 'ok' : ''}" style="margin-bottom:10px">${CFG.publicado ? '✓ O site está <b>no ar</b>. Toda mudança aparece para o cliente na hora.' : 'O site está <b>fora do ar</b>: só a equipe vê os dados aqui.'}</div>
       <div class="link-site"><span>${esc(linkSite())}</span><button class="btn sm" data-act="copiar-link">Copiar</button><a class="btn sm" href="${esc(linkSite())}" target="_blank" rel="noopener">Abrir</a>
@@ -483,9 +485,46 @@ async function telaSite() {
       <div><label>Reserva do pedido (minutos)</label><input name="reserva_min" type="number" min="5" max="1440" value="${c.reserva_min ?? 15}"><p class="hint">Pedido não pago nesse prazo expira e libera o estoque.</p></div>
       <div class="full"><label class="sw"><input type="checkbox" name="publicado" ${c.publicado ? 'checked' : ''}><span>Site no ar (visível para clientes)</span></label></div>
     </div><div class="btn-row"><button class="btn pri" id="btnSite">${CFG ? 'Salvar' : 'Criar site'}</button></div></form></div>
-    ${CFG ? cardAparencia() : ''}`;
-  if (CFG) desenharTema();
+    ${CFG ? cardAparencia() + '</div>' + cardPrevia() + '</div>' : ''}`;
+  if (CFG) { desenharTema(); montarPrevia(); }
 }
+
+/* ---- PRÉVIA AO VIVO: o site num quadro ao lado, mostrando o que está sendo digitado (antes de salvar) ---- */
+let PREV_MODO = 'pc', prevTimer = null, prevObs = null;
+const linkPrevia = () => linkSite() + '&previa=1';
+function cardPrevia() {
+  return `<aside class="site-prev"><div class="card">
+    <h2>👀 Prévia do site <span class="prev-modos"><button type="button" class="btn sm ${PREV_MODO === 'pc' ? 'pri' : ''}" data-act="prev-modo" data-m="pc">🖥️ Computador</button><button type="button" class="btn sm ${PREV_MODO === 'cel' ? 'pri' : ''}" data-act="prev-modo" data-m="cel">📱 Celular</button></span></h2>
+    <p class="hint" style="margin:0 0 8px">Mostra na hora o que você digita aqui, mesmo antes de salvar. O cliente só vê depois de clicar em <b>Salvar</b> / <b>Salvar aparência</b>.</p>
+    ${CFG.publicado ? '' : '<div class="aviso" style="margin-bottom:8px">O site está fora do ar: a prévia só funciona com "Site no ar" ligado.</div>'}
+    <div class="prev-caixa" id="prevCaixa"><iframe id="prevFrame" title="Prévia do site" src="${esc(linkPrevia())}"></iframe></div>
+  </div></aside>`;
+}
+function ajustarPrevia() {
+  const cx = $('#prevCaixa'), fr = $('#prevFrame'); if (!cx || !fr) return;
+  const larg = PREV_MODO === 'cel' ? 390 : 1280, w = cx.clientWidth, h = cx.clientHeight;
+  const esc_ = Math.min(1, w / larg);
+  fr.style.width = larg + 'px'; fr.style.height = Math.round(h / esc_) + 'px';
+  fr.style.transform = `scale(${esc_})`; fr.style.left = Math.max(0, (w - larg * esc_) / 2) + 'px';
+}
+function montarPrevia() {
+  const fr = $('#prevFrame'); if (!fr) return;
+  fr.addEventListener('load', enviarPrevia);
+  if (prevObs) prevObs.disconnect();
+  prevObs = new ResizeObserver(ajustarPrevia); prevObs.observe($('#prevCaixa'));
+  ajustarPrevia();
+}
+function rascunhoLoja() {
+  const f = $('#fSite'); if (!f) return {};
+  const g = n => String((f.elements[n] || {}).value || '').trim();
+  return { nome: g('nome') || null, cidade: g('cidade') || null, frase: g('frase') || null, whatsapp: g('whatsapp').replace(/\D/g, '') || null,
+    pix: !!g('pix_chave'), pix_desconto: Math.min(50, Math.max(0, toNum(g('pix_desconto')))), parcelas: Math.min(12, Math.max(1, parseInt(g('parcelas'), 10) || 1)) };
+}
+function enviarPrevia() {
+  const fr = $('#prevFrame'); if (!fr || !fr.contentWindow || !TEMA) return;
+  try { fr.contentWindow.postMessage({ tipo: 'ke-previa', loja: rascunhoLoja(), tema: montarTema() }, new URL(linkSite()).origin); } catch (e) {}
+}
+function agendarPrevia() { clearTimeout(prevTimer); prevTimer = setTimeout(enviarPrevia, 250); }
 
 /* ---- APARÊNCIA: imagens e textos do topo e do rodapé do site ---- */
 let TEMA = null;
@@ -530,6 +569,7 @@ function cardAparencia(t = CFG.tema || {}) {
     <div class="btn-row"><button class="btn pri" data-act="tema-salvar">Salvar aparência</button><button class="btn" data-act="tema-limpar">Voltar ao padrão</button></div></div>`;
 }
 function desenharTema() {
+  agendarPrevia();
   ['topo', 'rodape'].forEach(k => {
     const box = $('#tema-' + k); if (!box) return;
     const l = TEMA[k].imagens;
@@ -553,15 +593,18 @@ async function enviarTema(k, files) {
   }
   toast('Imagem pronta. Clique em "Salvar aparência".');
 }
-async function salvarTema() {
-  const antigo = CFG.tema || {};
-  const novo = { topo: { imagens: TEMA.topo.imagens, escurecer: TEMA.topo.escurecer, titulo: TEMA.topo.titulo.trim() },
+function montarTema() {
+  return { topo: { imagens: TEMA.topo.imagens, escurecer: TEMA.topo.escurecer, titulo: TEMA.topo.titulo.trim() },
                  rodape: { imagens: TEMA.rodape.imagens, escurecer: TEMA.rodape.escurecer, texto: TEMA.rodape.texto.trim() },
                  servicos: { rotulo: TEMA.servicos.rotulo.trim().slice(0, 30) || 'Instalação',
                    lista: [...new Set(TEMA.servicos.texto.split('\n').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 20) },
                  abas: Object.fromEntries(Object.keys(ABAS_PADRAO).map(k => [k, String(TEMA.abas[k] || '').trim().slice(0, 30)]).filter(([, v]) => v)),
                  textos: Object.fromEntries(TEXTOS_SITE.flatMap(([, c]) => c).map(([k]) => [k, String(TEMA.textos[k] || '').trim().slice(0, 300)]).filter(([, v]) => v)),
                  ocultar: Object.fromEntries(ABAS_OCULTAVEIS.filter(k => TEMA.ocultar[k]).map(k => [k, true])) };
+}
+async function salvarTema() {
+  const antigo = CFG.tema || {};
+  const novo = montarTema();
   if (JSON.stringify(novo).length > 9500) return toast('Textos longos demais no total (limite do banco). Encurte alguns textos.', 6000);
   try {
     CFG = await ok(db.from('loj_config').update({ tema: novo }).eq('empresa_id', EMP).select().single());
@@ -653,6 +696,7 @@ document.addEventListener('click', async e => {
       case 'tema-esq': { const l = TEMA[b.dataset.k].imagens; [l[i - 1], l[i]] = [l[i], l[i - 1]]; return desenharTema(); }
       case 'tema-dir': { const l = TEMA[b.dataset.k].imagens; [l[i + 1], l[i]] = [l[i], l[i + 1]]; return desenharTema(); }
       case 'tema-salvar': b.disabled = true; await salvarTema(); b.disabled = false; return;
+      case 'prev-modo': PREV_MODO = b.dataset.m; document.querySelectorAll('[data-act="prev-modo"]').forEach(x => x.classList.toggle('pri', x.dataset.m === PREV_MODO)); return ajustarPrevia();
       case 'tema-limpar': if (!confirm('Tirar as imagens e textos e voltar ao visual padrão? (só vale depois de "Salvar aparência")')) return;
         b.closest('.card').outerHTML = cardAparencia({}); desenharTema(); return toast('Clique em "Salvar aparência" para aplicar.');
       case 'fped': UI.fPed = b.dataset.f; return render();
@@ -686,6 +730,8 @@ document.addEventListener('change', async e => {
   }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.campo && e.target.dataset.campo !== 'publicado') { e.preventDefault(); e.target.blur(); } if (e.key === 'Escape' && !$('#modal').hidden) fecharModal(); });
+// qualquer coisa digitada na aba Site vai para a prévia
+['input', 'change'].forEach(ev => document.addEventListener(ev, e => { if (UI.aba === 'site' && e.target.closest && e.target.closest('#conteudo')) setTimeout(agendarPrevia, 0); }));
 document.addEventListener('input', e => {
   if (e.target.dataset.temaEsc) { const k = e.target.dataset.temaEsc; TEMA[k].escurecer = +e.target.value; $('#esc-' + k).textContent = e.target.value + '%'; return; }
   if (e.target.dataset.temaTxt) { const [k, c] = e.target.dataset.temaTxt.split('.'); TEMA[k][c] = e.target.value; return; }
