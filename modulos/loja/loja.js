@@ -73,7 +73,25 @@ async function recarregarPedidos() {
 }
 const ABERTOS = ['aguardando', 'pago', 'separando', 'pronto'];
 // Nomes das abas: o dono da loja muda em ⚙️ Site → 🎨 Aparência → Nomes das abas.
-const ABAS_PADRAO = { materiais: 'Materiais', pedidos: 'Pedidos', solicitacoes: 'Orçamentos do site', obras: 'Obras', servicos: 'Serviços' };
+const ABAS_PADRAO = { materiais: 'Materiais', pedidos: 'Pedidos', solicitacoes: 'Orçamentos do site', obras: 'Obras', servicos: 'Serviços', onde: 'Onde trabalhamos', meuspedidos: 'Meus pedidos' };
+// Abas do site que podem ser escondidas (Materiais fica sempre; Serviços some quando a lista de serviços está vazia).
+const ABAS_OCULTAVEIS = ['obras', 'onde', 'meuspedidos'];
+// Todos os outros textos fixos do site. Vazio = texto padrão (mostrado como exemplo no campo).
+const TEXTOS_SITE = [
+  ['Topo', [['faixa', 'Faixa fina no alto da página', 'MATERIAIS • INSTALAÇÃO • ATÉ 10X NO CARTÃO'], ['botao_materiais', 'Botão 1 do topo', 'Comprar materiais'],
+    ['botao_obras', 'Botão 2 do topo', 'Conhecer nossas obras'], ['botao_servicos', 'Botão de serviços do topo', 'Contratar instalação'],
+    ['busca', 'Texto dentro da busca', 'Busque materiais, serviços ou obras…'], ['ao_vivo', 'Selo ao lado da busca', 'ao vivo'],
+    ['aba_navegador', 'Nome na aba do navegador (depois do nome da loja)', 'Materiais e instalação']]],
+  ['Seções', [['titulo_materiais', 'Título da seção de produtos', 'Materiais para sua obra'], ['botao_detalhes', 'Botão do card de produto', 'VER DETALHES'],
+    ['vazio_materiais', 'Quando não há produtos', 'Catálogo em atualização. Fale com a gente pelo WhatsApp.'], ['vazio_busca', 'Quando a busca não acha nada', 'Nada encontrado nessa busca.'],
+    ['titulo_servicos', 'Título da seção de serviços', 'Mão de obra especializada'], ['servico_descricao', 'Descrição dos cards de serviço', 'Avaliação do ambiente, planejamento e execução conforme orçamento aprovado.'],
+    ['botao_orcamento', 'Botão dos cards de serviço', 'Solicitar orçamento'],
+    ['titulo_obras', 'Título da seção de obras', 'Obras realizadas'], ['vazio_obras', 'Quando não há obras', 'Em breve, fotos por aqui.'],
+    ['botao_ver_obra', 'Botão "ver" do card de obra', 'Ver detalhes'], ['botao_quero', 'Botão de orçamento do card de obra', 'Quero um resultado assim'],
+    ['titulo_onde', 'Título da aba Onde trabalhamos', 'Locais atendidos'], ['vazio_onde', 'Quando não há locais', 'Atendemos Manaus · AM. Peça seu orçamento!'],
+    ['titulo_pedidos', 'Título da aba Meus pedidos', 'Acompanhe seu pedido'], ['pedidos_instrucao', 'Instrução da aba Meus pedidos', 'Digite o código do pedido e o WhatsApp usado na compra.']]],
+  ['Rodapé', [['rodape_linha', 'Linha embaixo do nome', 'Materiais e mão de obra em Manaus · AM.'], ['rodape_whatsapp', 'Link do WhatsApp', 'Fale no WhatsApp'],
+    ['zap_mensagem', 'Mensagem que já vem escrita no WhatsApp', 'Olá! Vim pelo site.'], ['rodape_aviso', 'Aviso final (cinza)', 'Preços e disponibilidade atualizados em tempo real. Frete combinado antes do pagamento.']]]];
 const nomeAba = k => String(((CFG && CFG.tema && CFG.tema.abas) || {})[k] || '').trim() || ABAS_PADRAO[k];
 // Pedidos de orçamento do site viram orçamento no módulo Orçamentos? Quem decide é o dev (Painel Dev).
 let INTEGRA = false;
@@ -481,6 +499,8 @@ function cardAparencia(t = CFG.tema || {}) {
   const sv = { ...p.servicos, ...(t.servicos || {}) };
   TEMA.servicos = { rotulo: sv.rotulo || 'Instalação', texto: (Array.isArray(sv.lista) ? sv.lista : []).join('\n') };
   TEMA.abas = { ...(t.abas || {}) };
+  TEMA.textos = { ...(t.textos || {}) };
+  TEMA.ocultar = { ...(t.ocultar || {}) };
   const bloco = (k, nome, extra) => `<div class="tema-bloco"><h3 style="margin:0 0 6px;color:var(--navy);font-size:15px">${nome}</h3>
       <div class="fotos larga" id="tema-${k}"></div>
       <div class="grid" style="margin-top:10px">
@@ -501,7 +521,12 @@ function cardAparencia(t = CFG.tema || {}) {
     <hr style="border:none;border-top:1px solid var(--line);margin:16px 0">
     <div class="tema-bloco"><h3 style="margin:0 0 6px;color:var(--navy);font-size:15px">Nomes das abas</h3>
       <p class="hint" style="margin-top:0">Troque os nomes como preferir (ex.: Materiais → Produtos, Obras → Portfólio). Vale aqui no painel e no site. Vazio = nome padrão.</p>
-      <div class="grid">${Object.entries(ABAS_PADRAO).map(([k, v]) => `<div><label>${esc(v)}${k === 'pedidos' || k === 'solicitacoes' ? ' <small>(só no painel)</small>' : k === 'servicos' ? ' <small>(só no site)</small>' : ''}</label><input maxlength="30" data-tema-txt="abas.${k}" value="${esc(TEMA.abas[k] || '')}" placeholder="${esc(v)}"></div>`).join('')}</div></div>
+      <div class="grid">${Object.entries(ABAS_PADRAO).map(([k, v]) => `<div><label>${esc(v)}${k === 'pedidos' || k === 'solicitacoes' ? ' <small>(só no painel)</small>' : ['servicos', 'onde', 'meuspedidos'].includes(k) ? ' <small>(só no site)</small>' : ''}</label><input maxlength="30" data-tema-txt="abas.${k}" value="${esc(TEMA.abas[k] || '')}" placeholder="${esc(v)}">${ABAS_OCULTAVEIS.includes(k) ? `<label style="display:flex;gap:6px;align-items:center;font-weight:normal;margin-top:4px"><input type="checkbox" data-tema-ocul="${k}" ${TEMA.ocultar[k] ? '' : 'checked'} style="width:auto;height:auto"> Mostrar no site</label>` : ''}</div>`).join('')}</div></div>
+    <hr style="border:none;border-top:1px solid var(--line);margin:16px 0">
+    <div class="tema-bloco"><h3 style="margin:0 0 6px;color:var(--navy);font-size:15px">Textos do site</h3>
+      <p class="hint" style="margin-top:0">Todo texto fixo da página pode ser trocado aqui. Vazio = texto padrão (o exemplo em cinza).</p>
+      ${TEXTOS_SITE.map(([grupo, campos]) => `<h4 style="margin:12px 0 4px">${esc(grupo)}</h4><div class="grid">${campos.map(([k, rot, ex]) => `<div${ex.length > 45 ? ' class="full"' : ''}><label>${esc(rot)}</label><input maxlength="300" data-tema-txt="textos.${k}" value="${esc(TEMA.textos[k] || '')}" placeholder="${esc(ex)}"></div>`).join('')}</div>`).join('')}
+    </div>
     <div class="btn-row"><button class="btn pri" data-act="tema-salvar">Salvar aparência</button><button class="btn" data-act="tema-limpar">Voltar ao padrão</button></div></div>`;
 }
 function desenharTema() {
@@ -534,7 +559,10 @@ async function salvarTema() {
                  rodape: { imagens: TEMA.rodape.imagens, escurecer: TEMA.rodape.escurecer, texto: TEMA.rodape.texto.trim() },
                  servicos: { rotulo: TEMA.servicos.rotulo.trim().slice(0, 30) || 'Instalação',
                    lista: [...new Set(TEMA.servicos.texto.split('\n').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 20) },
-                 abas: Object.fromEntries(Object.keys(ABAS_PADRAO).map(k => [k, String(TEMA.abas[k] || '').trim().slice(0, 30)]).filter(([, v]) => v)) };
+                 abas: Object.fromEntries(Object.keys(ABAS_PADRAO).map(k => [k, String(TEMA.abas[k] || '').trim().slice(0, 30)]).filter(([, v]) => v)),
+                 textos: Object.fromEntries(TEXTOS_SITE.flatMap(([, c]) => c).map(([k]) => [k, String(TEMA.textos[k] || '').trim().slice(0, 300)]).filter(([, v]) => v)),
+                 ocultar: Object.fromEntries(ABAS_OCULTAVEIS.filter(k => TEMA.ocultar[k]).map(k => [k, true])) };
+  if (JSON.stringify(novo).length > 9500) return toast('Textos longos demais no total (limite do banco). Encurte alguns textos.', 6000);
   try {
     CFG = await ok(db.from('loj_config').update({ tema: novo }).eq('empresa_id', EMP).select().single());
     document.querySelectorAll('#abas [data-rot]').forEach(el => { el.textContent = nomeAba(el.dataset.rot); });
@@ -648,6 +676,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', async e => {
   const el = e.target;
   if (el.dataset.campo) return salvarCampo(el);
+  if (el.dataset.temaOcul) { TEMA.ocultar[el.dataset.temaOcul] = !el.checked; return; }
   if (el.dataset.temaUp) { const fs = [...el.files]; el.value = ''; return enviarTema(el.dataset.temaUp, fs); }
   if (el.id === 'inFotos') { const fs = [...el.files]; el.value = ''; return enviarFotos(fs); }
   if (el.dataset.act === 'conf') return conferir(el.dataset.id, +el.dataset.j, el.checked);

@@ -139,8 +139,8 @@ h2,h3{margin:12px 0}h2{font-family:Georgia,serif}
 </header>
 <div class="bar"><div class="wrap">
   <div class="searchrow">
-    <input id="search" class="search" placeholder="Busque materiais, serviços ou obras…" type="search" aria-label="Buscar">
-    <span class="live" id="live" title="Preços e estoque atualizados automaticamente"><i></i><span>ao vivo</span></span>
+    <input id="search" class="search" placeholder="Busque…" type="search" aria-label="Buscar">
+    <span class="live" id="live" title="Preços e estoque atualizados automaticamente"><i></i><span id="livetxt">ao vivo</span></span>
   </div>
   <nav id="tabs" class="tabs"></nav>
   <div id="chips" class="chips"></div>
@@ -149,9 +149,9 @@ h2,h3{margin:12px 0}h2{font-family:Georgia,serif}
 <footer>
   <b id="fnome"></b>
   <p id="ftexto" hidden></p>
-  <p>Materiais e mão de obra<span id="fcidade"></span>.</p>
+  <p id="flinha"></p>
   <p id="fzap"></p>
-  <p class="muted" style="color:#aaa">Preços e disponibilidade atualizados em tempo real. Frete combinado antes do pagamento.</p>
+  <p class="muted" style="color:#aaa" id="faviso"></p>
 </footer>
 <div id="cbar" class="cbar" hidden><div><small id="cartcount"></small><br><b id="carttotal"></b></div><button class="primary" data-act="cart">Ver carrinho</button></div>
 <dialog id="detail" class="wide"></dialog>
@@ -187,9 +187,14 @@ const phone = s => String(s || '').replace(/\D/g, '');
 const SERVICOS_PADRAO = ['Piso vinílico', 'Rodapé PVC', 'Ripado PVC', 'Reforma completa'];
 let SERVICOS = SERVICOS_PADRAO, ROTULO = 'Instalação';
 const rl = () => ROTULO.toLowerCase();
-const ABA_CHAVE = { 'Materiais': 'materiais', 'Serviços': 'servicos', 'Obras': 'obras' };
+const ABA_CHAVE = { 'Materiais': 'materiais', 'Serviços': 'servicos', 'Obras': 'obras', 'Onde trabalhamos': 'onde', 'Meus pedidos': 'meuspedidos' };
 const abaPersonalizada = t => { const k = ABA_CHAVE[t]; return k ? String(((L && L.tema && L.tema.abas) || {})[k] || '').trim() : ''; };
 const nomeAba = t => abaPersonalizada(t) || t;
+// Textos do site: o dono troca em ⚙️ Site → 🎨 Aparência → Textos do site. Vazio = texto padrão.
+const txt = (k, padrao) => { const v = String((((L && L.tema && L.tema.textos) || {})[k]) ?? '').trim(); return v || padrao; };
+// Abas que o dono escondeu (⚙️ Site → 🎨 Aparência → Nomes das abas → Mostrar no site).
+const ABA_OCULTA = { 'Obras': 'obras', 'Onde trabalhamos': 'onde', 'Meus pedidos': 'meuspedidos' };
+const abaVisivel = t => !(((L && L.tema && L.tema.ocultar) || {})[ABA_OCULTA[t]]);
 function lerServicos(t) {
   const sv = (t && t.servicos) || {};
   SERVICOS = Array.isArray(sv.lista) ? sv.lista.map(x => String(x || '').trim()).filter(Boolean).slice(0, 20) : SERVICOS_PADRAO;
@@ -245,21 +250,25 @@ function foraDoAr(msg) { $('main').innerHTML = `<div class="empty">${esc(msg)}</
 function cabecalho() {
   lerServicos(L.tema || {});
   const nome = L.nome || 'Loja online';
-  document.title = nome + ' | ' + (SERVICOS.length ? 'Materiais e ' + rl() : 'Materiais');
-  $('heroServ').hidden = !SERVICOS.length; $('heroServ').textContent = abaPersonalizada('Serviços') ? nomeAba('Serviços') : 'Contratar ' + rl();
-  $('heroMat').textContent = abaPersonalizada('Materiais') ? 'Ver ' + nomeAba('Materiais').toLowerCase() : 'Comprar materiais';
-  $('heroObr').textContent = abaPersonalizada('Obras') ? 'Ver ' + nomeAba('Obras').toLowerCase() : 'Conhecer nossas obras';
+  document.title = nome + ' | ' + txt('aba_navegador', SERVICOS.length ? 'Materiais e ' + rl() : 'Materiais');
+  $('heroServ').hidden = !SERVICOS.length; $('heroServ').textContent = txt('botao_servicos', abaPersonalizada('Serviços') ? nomeAba('Serviços') : 'Contratar ' + rl());
+  $('heroMat').textContent = txt('botao_materiais', abaPersonalizada('Materiais') ? 'Ver ' + nomeAba('Materiais').toLowerCase() : 'Comprar materiais');
+  $('heroObr').textContent = txt('botao_obras', abaPersonalizada('Obras') ? 'Ver ' + nomeAba('Obras').toLowerCase() : 'Conhecer nossas obras');
+  $('heroObr').hidden = !abaVisivel('Obras');
+  $('search').placeholder = txt('busca', 'Busque ' + [nomeAba('Materiais'), ...(SERVICOS.length ? [nomeAba('Serviços')] : []), ...(abaVisivel('Obras') ? [nomeAba('Obras')] : [])].map(x => x.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' ou $1') + '…');
+  $('livetxt').textContent = txt('ao_vivo', 'ao vivo');
   const partes = nome.split(/\s+/);
   $('brand').innerHTML = esc(partes[0]) + (partes.length > 1 ? `<small>${esc(partes.slice(1).join(' ').toUpperCase())}</small>` : '');
   if (L.frase) $('frase').textContent = L.frase;
   $('cidade').textContent = L.cidade || '';
   $('fnome').textContent = nome.toUpperCase();
-  $('fcidade').textContent = L.cidade ? ' em ' + L.cidade : '';
-  $('fzap').innerHTML = L.whatsapp ? `<a href="${esc(zapLink('Olá! Vim pelo site.'))}" target="_blank" rel="noopener">Fale no WhatsApp</a>` : '';
-  const s = ['MATERIAIS']; if (SERVICOS.length) s.push(ROTULO.toUpperCase());
+  $('flinha').textContent = txt('rodape_linha', (SERVICOS.length ? 'Materiais e mão de obra' : nomeAba('Materiais')) + (L.cidade ? ' em ' + L.cidade : '') + '.');
+  $('fzap').innerHTML = L.whatsapp ? `<a href="${esc(zapLink(txt('zap_mensagem', 'Olá! Vim pelo site.')))}" target="_blank" rel="noopener">${esc(txt('rodape_whatsapp', 'Fale no WhatsApp'))}</a>` : '';
+  $('faviso').textContent = txt('rodape_aviso', 'Preços e disponibilidade atualizados em tempo real. Frete combinado antes do pagamento.');
+  const s = [nomeAba('Materiais').toUpperCase()]; if (SERVICOS.length) s.push(ROTULO.toUpperCase());
   if (L.parcelas > 1) s.push(`ATÉ ${L.parcelas}X NO CARTÃO`);
   if (L.pix && L.pix_desconto > 0) s.push(`${fmtQ(L.pix_desconto)}% OFF NO PIX`);
-  $('strip').textContent = s.join(' • ');
+  $('strip').textContent = txt('faixa', s.join(' • '));
   aplicarTema(L.tema || {});
 }
 /* aparência escolhida no painel: imagens (com troca suave) e textos do topo e do rodapé */
@@ -367,7 +376,8 @@ const parcelasTxt = v => L.parcelas > 1 ? `Até ${L.parcelas}x de ${money(v / L.
 function render() {
   if (!L) return;
   if (page === 'Serviços' && !SERVICOS.length) page = 'Materiais';
-  const tabs = ['Materiais', ...(SERVICOS.length ? ['Serviços'] : []), 'Obras', 'Onde trabalhamos', 'Meus pedidos'];
+  const tabs = ['Materiais', ...(SERVICOS.length ? ['Serviços'] : []), 'Obras', 'Onde trabalhamos', 'Meus pedidos'].filter(abaVisivel);
+  if (page !== 'Meus pedidos' && !tabs.includes(page)) page = 'Materiais';
   $('tabs').innerHTML = tabs.map(t => `<button class="${page === t ? 'active' : ''}" data-tab="${t}">${esc(nomeAba(t))}</button>`).join('');
   const cats = page === 'Materiais' ? ['Todos', ...new Set(PRODUTOS.map(p => p.categoria))]
     : page === 'Obras' ? ['Todos', ...new Set(OBRAS.map(o => o.tipo))] : [];
@@ -376,31 +386,31 @@ function render() {
   let h = '';
   if (page === 'Materiais') {
     const lista = PRODUTOS.filter(p => (cat === 'Todos' || cat === p.categoria) && norm(p.nome + ' ' + p.descricao + ' ' + p.categoria).includes(q));
-    h = '<div class="sectiontitle">' + (abaPersonalizada('Materiais') ? esc(nomeAba('Materiais')) : 'Materiais para sua obra') + '</div>' + (lista.length ? '<div class="grid">' + lista.map(p => `<article class="card" data-card="${p.id}">${gallery(p, `data-act="produto" data-id="${p.id}"`)}
+    h = '<div class="sectiontitle">' + esc(txt('titulo_materiais', abaPersonalizada('Materiais') ? nomeAba('Materiais') : 'Materiais para sua obra')) + '</div>' + (lista.length ? '<div class="grid">' + lista.map(p => `<article class="card" data-card="${p.id}">${gallery(p, `data-act="produto" data-id="${p.id}"`)}
       <div class="body"><div class="kicker">${esc(p.categoria)}</div><h3>${esc(p.nome)}</h3><p>${esc(p.descricao)}</p>
       <div class="price">${money(p.price)} <small class="muted">/${esc(p.unidade)}</small></div>
       <small class="muted">${[parcelasTxt(p.price), disponivelTxt(p)].filter(Boolean).join(' · ')}</small>
-      ${stepper(p)}<button data-act="produto" data-id="${p.id}">VER DETALHES</button></div></article>`).join('') + '</div>'
-      : `<div class="empty">${PRODUTOS.length ? 'Nenhum material encontrado nessa busca.' : 'Catálogo em atualização. Fale com a gente pelo WhatsApp.'}</div>`);
+      ${stepper(p)}<button data-act="produto" data-id="${p.id}">${esc(txt('botao_detalhes', 'VER DETALHES'))}</button></div></article>`).join('') + '</div>'
+      : `<div class="empty">${esc(PRODUTOS.length ? txt('vazio_busca', 'Nada encontrado nessa busca.') : txt('vazio_materiais', 'Catálogo em atualização. Fale com a gente pelo WhatsApp.'))}</div>`);
   } else if (page === 'Serviços') {
-    h = '<div class="sectiontitle">' + (abaPersonalizada('Serviços') ? esc(nomeAba('Serviços')) : 'Mão de obra especializada') + '</div><div class="grid">' + SERVICOS.filter(s => norm(s).includes(q)).map(s => `<article class="card"><div class="body"><div class="kicker">${esc(ROTULO)}</div><h3>${esc(s)}</h3>
-      <p>Avaliação do ambiente, planejamento e execução conforme orçamento aprovado.</p>
-      <button class="primary" data-act="quote" data-tipo="${esc(s)}">Solicitar orçamento</button></div></article>`).join('') + '</div>';
+    h = '<div class="sectiontitle">' + esc(txt('titulo_servicos', abaPersonalizada('Serviços') ? nomeAba('Serviços') : 'Mão de obra especializada')) + '</div><div class="grid">' + SERVICOS.filter(s => norm(s).includes(q)).map(s => `<article class="card"><div class="body"><div class="kicker">${esc(ROTULO)}</div><h3>${esc(s)}</h3>
+      <p>${esc(txt('servico_descricao', 'Avaliação do ambiente, planejamento e execução conforme orçamento aprovado.'))}</p>
+      <button class="primary" data-act="quote" data-tipo="${esc(s)}">${esc(txt('botao_orcamento', 'Solicitar orçamento'))}</button></div></article>`).join('') + '</div>';
   } else if (page === 'Obras') {
     const w = OBRAS.filter(o => (cat === 'Todos' || cat === o.tipo) && norm(o.titulo + ' ' + o.local + ' ' + o.tipo).includes(q));
-    h = '<div class="sectiontitle">' + (abaPersonalizada('Obras') ? esc(nomeAba('Obras')) : 'Obras realizadas') + '</div>' + (w.length ? '<div class="grid">' + w.map(o => `<article class="card">${gallery(o, `data-act="obra" data-id="${o.id}"`)}
+    h = '<div class="sectiontitle">' + esc(txt('titulo_obras', abaPersonalizada('Obras') ? nomeAba('Obras') : 'Obras realizadas')) + '</div>' + (w.length ? '<div class="grid">' + w.map(o => `<article class="card">${gallery(o, `data-act="obra" data-id="${o.id}"`)}
       <div class="body"><div class="kicker">${esc(o.tipo)}</div><h3>${esc(o.titulo)}</h3><p>📍 ${esc(o.local)}</p><p>${[o.area, o.prazo].filter(Boolean).map(esc).join(' · ')}</p>
-      <button data-act="obra" data-id="${o.id}">Ver obra</button><button class="primary" data-act="quote" data-tipo="${esc(o.tipo)}" data-obra="${o.id}">Quero um resultado assim</button></div></article>`).join('') + '</div>'
-      : '<div class="empty">Em breve, fotos das nossas obras por aqui.</div>');
+      <button data-act="obra" data-id="${o.id}">${esc(txt('botao_ver_obra', 'Ver detalhes'))}</button><button class="primary" data-act="quote" data-tipo="${esc(o.tipo)}" data-obra="${o.id}">${esc(txt('botao_quero', 'Quero um resultado assim'))}</button></div></article>`).join('') + '</div>'
+      : '<div class="empty">' + esc(txt('vazio_obras', 'Em breve, fotos por aqui.')) + '</div>');
   } else if (page === 'Onde trabalhamos') {
     const locais = {};
     OBRAS.forEach(o => { const k = o.local.trim(); (locais[k] = locais[k] || []).push(o); });
     const ks = Object.keys(locais).filter(k => norm(k).includes(q)).sort((a, b) => locais[b].length - locais[a].length || a.localeCompare(b));
-    h = '<div class="sectiontitle">Locais atendidos</div>' + (ks.length ? '<div class="places">' + ks.map(k => `<button class="place" data-act="local" data-local="${esc(k)}"><b>📍 ${esc(k)}</b><span class="muted">${locais[k].length} obra(s): ${esc([...new Set(locais[k].map(o => o.tipo))].join(', '))}</span></button>`).join('') + '</div>'
-      : '<div class="empty">Atendemos ' + esc(L.cidade || 'a região') + '. Peça seu orçamento!</div>');
+    h = '<div class="sectiontitle">' + esc(txt('titulo_onde', 'Locais atendidos')) + '</div>' + (ks.length ? '<div class="places">' + ks.map(k => `<button class="place" data-act="local" data-local="${esc(k)}"><b>📍 ${esc(k)}</b><span class="muted">${locais[k].length} × ${esc(nomeAba('Obras').toLowerCase())}: ${esc([...new Set(locais[k].map(o => o.tipo))].join(', '))}</span></button>`).join('') + '</div>'
+      : '<div class="empty">' + esc(txt('vazio_onde', 'Atendemos ' + (L.cidade || 'a região') + '. Peça seu orçamento!')) + '</div>');
   } else {
     const meus = ler(KPED, []);
-    h = `<div class="sectiontitle">Acompanhe seu pedido</div><div class="panel"><p>Digite o código do pedido e o WhatsApp usado na compra.</p>
+    h = `<div class="sectiontitle">${esc(txt('titulo_pedidos', 'Acompanhe seu pedido'))}</div><div class="panel"><p>${esc(txt('pedidos_instrucao', 'Digite o código do pedido e o WhatsApp usado na compra.'))}</p>
       <form data-form="consultar"><label class="field">Código<input name="code" required autocapitalize="characters" placeholder="KE…"></label>
       <label class="field">WhatsApp<input name="phone" required type="tel" placeholder="(92) 99999-9999"></label><button class="primary">Consultar</button></form><div id="found"></div></div>
       ${meus.length ? `<div class="panel"><h3>Pedidos feitos neste aparelho</h3>${meus.slice(-8).reverse().map(m => `<div class="line"><div><b>${esc(m.codigo)}</b><p class="muted">${new Date(m.em).toLocaleString('pt-BR')} · ${money(m.total)}</p></div><button data-act="ver-pedido" data-cod="${esc(m.codigo)}" data-fone="${esc(m.telefone)}">Ver</button></div>`).join('')}</div>` : ''}`;
@@ -435,7 +445,7 @@ function openProduct(id) {
       <label class="field">Sobra (%)<input id="waste" type="number" min="0" max="30" value="10"></label><p id="calcresult"></p>
       <button data-act="add-area">Adicionar metragem estimada</button><p class="muted">Confira o fechamento por caixa e as condições do ambiente.</p></div>` : ''}
     ${SERVICOS.length ? `<button class="primary full" data-act="quote" data-tipo="${esc(ROTULO)}" data-prod="${p.id}">Solicitar material + ${esc(rl())}</button>` : ''}
-    <h3>Obras com este material</h3>${ob.map(o => `<button class="full" data-act="obra" data-id="${o.id}">${esc(o.titulo)}</button>`).join('') || '<p class="muted">Nenhuma obra vinculada ainda.</p>'}
+    ${abaVisivel('Obras') ? `<h3>${esc(nomeAba('Obras'))} com este produto</h3>` : ''}${!abaVisivel('Obras') ? '' : ob.map(o => `<button class="full" data-act="obra" data-id="${o.id}">${esc(o.titulo)}</button>`).join('') || '<p class="muted">Nada vinculado ainda.</p>'}
     </div></div>`;
   if (!d.open) d.showModal();
   refreshDetail();
@@ -468,8 +478,8 @@ function openWork(id) {
     <div class="modal"><button class="close" data-act="fechar-det" aria-label="Fechar">×</button><div class="kicker">${esc(o.tipo)}</div><h2>${esc(o.titulo)}</h2>
     <p>📍 ${esc(o.local)}</p><p>${[o.area, o.prazo].filter(Boolean).map(esc).join(' · ')}</p>
     ${o.descricao ? `<h3>Execução e resultado</h3><p>${esc(o.descricao)}</p>` : ''}
-    ${(o.produtos || []).some(product) ? '<h3>Materiais utilizados</h3>' + o.produtos.filter(product).map(pid => `<button class="full" data-act="produto" data-id="${pid}">${esc(product(pid).nome)}</button>`).join('') : ''}
-    <button class="primary full" data-act="quote" data-tipo="${esc(o.tipo)}" data-obra="${o.id}">Quero um serviço como esse</button></div></div>`;
+    ${(o.produtos || []).some(product) ? '<h3>' + esc(nomeAba('Materiais')) + ' utilizados</h3>' + o.produtos.filter(product).map(pid => `<button class="full" data-act="produto" data-id="${pid}">${esc(product(pid).nome)}</button>`).join('') : ''}
+    <button class="primary full" data-act="quote" data-tipo="${esc(o.tipo)}" data-obra="${o.id}">${esc(txt('botao_quero', 'Quero um resultado assim'))}</button></div></div>`;
   detailId = null;
   if (!d.open) d.showModal();
 }
