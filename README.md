@@ -49,6 +49,8 @@ Rode no **SQL Editor**, em ordem (cada arquivo inteiro → Run):
 12. `012_loja_aparencia.sql`: aparência do site (imagens de fundo e textos do topo e do rodapé), em ⚙️ Site → 🎨 Aparência.
 13. `013_loja_dominio.sql`: domínio próprio para o site de cada empresa (ex.: lojadamary.com.br abre direto na loja, sem `?l=`). Rode **antes** de publicar os arquivos novos do painel.
 14. `014_painel_dev.sql`: **Painel Dev** (`…/dev/`): nome da plataforma, empresas, sistemas, pessoas, sites e a chave "orçamentos do site → módulo Orçamentos" de cada empresa.
+19. `019_financeiro_permissao.sql`: corrige o erro "permission denied for function core_plano_tem" no Financeiro.
+20. `020_orcamentos_no_financeiro.sql`: orçamentos aprovados entram no Financeiro (valor a receber e custos a pagar) e nos Relatórios. Já inclui a 019.
 9. `009_remover_assinatura_link.sql`: botão "Remover assinatura" no orçamento, inclusive para a assinatura feita pelo cliente no link (o orçamento volta para "Enviado" e o link antigo é cancelado).
 
 > Depois da 002, o app antigo `tms-carretas` para de funcionar. Use a plataforma.

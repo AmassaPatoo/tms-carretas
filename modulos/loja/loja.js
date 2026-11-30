@@ -510,22 +510,29 @@ async function telaRelatorios() {
     ${REL.periodo === 'outro' ? `<div class="grid" style="max-width:420px"><div><label>De</label><input type="date" id="relDe" value="${de}"></div><div><label>Até</label><input type="date" id="relAte" value="${ate}"></div></div>` : ''}
     <p class="hint">Vendas do site de ${dataBR(de)} a ${dataBR(ate)}. Contam os pedidos pagos (pagos, separando, prontos e entregues).</p></div>
     <div id="relCorpo"><div class="carregando">Calculando…</div></div>`;
-  let r;
-  try { r = await P.rpc('loj_relatorio', { p_empresa: EMP, p_de: de, p_ate: ate }); }
+  let r, ro = null;
+  try {
+    [r, ro] = await Promise.all([P.rpc('loj_relatorio', { p_empresa: EMP, p_de: de, p_ate: ate }),
+      P.rpc('loj_relatorio_orcamentos', { p_empresa: EMP, p_de: de, p_ate: ate }).catch(() => null)]);
+  }
   catch (e) { $('#relCorpo').innerHTML = `<div class="card vazio">${esc(/loj_relatorio/.test(e.message || '') ? 'Rode a migração 017_planos.sql no Supabase primeiro.' : e.message || e)}</div>`; return; }
   if (UI.aba !== 'relatorios') return;
   const s = r.resumo || {}, dias = r.por_dia || [];
   const maxDia = Math.max(1, ...dias.map(d => Number(d.total)));
   const pct = (a, b) => b > 0 ? Math.round(a / b * 100) + '%' : '—';
+  const of = ro && ro.fechados, oa = ro && ro.aguardando;
+  const totalGeral = Number(s.faturamento || 0) + Number(of ? of.total : 0);
   $('#relCorpo').innerHTML = `<div class="tiles">
-      <div class="tile"><small>Faturamento</small><b>${money(s.faturamento)}</b></div>
+      ${of ? `<div class="tile"><small>Faturamento total (site + orçamentos)</small><b>${money(totalGeral)}</b></div>` : ''}
+      <div class="tile"><small>${of ? 'Faturamento do site' : 'Faturamento'}</small><b>${money(s.faturamento)}</b></div>
       <div class="tile"><small>Vendas pagas</small><b>${s.vendas || 0}</b></div>
       <div class="tile"><small>Ticket médio</small><b>${money(s.ticket)}</b></div>
       <div class="tile"><small>Clientes diferentes</small><b>${s.clientes || 0}</b></div>
       <div class="tile"><small>Pix / Cartão</small><b style="font-size:17px">${pct(s.pix, s.faturamento)} / ${pct(s.cartao, s.faturamento)}</b></div>
       <div class="tile"><small>Cancelados ou expirados</small><b style="color:${s.cancelados ? 'var(--danger)' : 'var(--navy)'}">${s.cancelados || 0}</b></div>
     </div>
-    <div class="card"><h2>Faturamento por dia</h2>
+    ${of ? cardRelOrc(of, oa, ro.por_dia || []) : ''}
+    <div class="card"><h2>Faturamento do site por dia</h2>
       ${dias.length ? `<div class="rel-barras">${dias.map(d => `<div title="${dataBR(d.dia)}: ${money(d.total)} (${d.vendas} venda${d.vendas > 1 ? 's' : ''})"><i style="height:${Math.max(3, Math.round(Number(d.total) / maxDia * 100))}%"></i><small>${d.dia.slice(8)}</small></div>`).join('')}</div>` : '<div class="vazio">Nenhuma venda paga no período.</div>'}</div>
     <div class="rel-duas">
       <div class="card"><h2>Mais vendidos</h2>${(r.produtos || []).length ? `<table class="rel-tab"><tr><th>Produto</th><th>Qtd.</th><th>Total</th></tr>${r.produtos.map(p => `<tr><td>${esc(p.nome)}</td><td>${fmtN(p.qtd)} ${esc(p.unidade || '')}</td><td>${money(p.total)}</td></tr>`).join('')}</table>` : '<div class="vazio">Sem vendas.</div>'}</div>
@@ -533,10 +540,31 @@ async function telaRelatorios() {
     </div>`;
 }
 
+/* Orçamentos no relatório: fechados (aprovados/executados) no período e os que aguardam resposta */
+function finOrc(f) {
+  const total = Number(f.total) || 0, gasto = Number(f.gasto) || 0, comCusto = Number(f.total_com_custo) || 0, lucro = comCusto - gasto;
+  return { total, gasto, lucro, margem: comCusto > 0 ? Math.round(lucro / comCusto * 100) : 0 };
+}
+function cardRelOrc(of, oa, dias) {
+  const f = finOrc(of), a = finOrc(oa), resp = (Number(of.qtd) || 0) + (Number(of.recusados) || 0);
+  const taxa = resp ? Math.round(of.qtd / resp * 100) + '%' : '—';
+  const maxDia = Math.max(1, ...dias.map(d => Number(d.total)));
+  return `<div class="card"><h2>📝 Orçamentos</h2>
+      <div class="tiles" style="margin-top:8px">
+        <div class="tile"><small>Fechados no período</small><b>${money(f.total)}</b><small>${of.qtd || 0} orçamento(s) · ${taxa} aprovados</small></div>
+        <div class="tile"><small>Gasto</small><b style="color:var(--danger)">${money(f.gasto)}</b></div>
+        <div class="tile"><small>Lucro</small><b style="color:${f.lucro < 0 ? 'var(--danger)' : 'var(--ok)'}">${money(f.lucro)}</b><small>${f.margem}% de margem</small></div>
+        <div class="tile"><small>Aguardando resposta</small><b>${money(a.total)}</b><small>${oa.qtd || 0} enviado(s) · lucro previsto ${money(a.lucro)}</small></div>
+      </div>
+      ${of.sem_custo ? `<p class="hint">⚠ ${of.sem_custo} orçamento(s) fechado(s) sem custos preenchidos (${money(of.sem_custo_total)}): fora da conta de gasto e lucro.</p>` : ''}
+      ${dias.length ? `<div class="rel-barras">${dias.map(d => `<div title="${dataBR(d.dia)}: ${money(d.total)} (${d.qtd} orçamento${d.qtd > 1 ? 's' : ''})"><i style="height:${Math.max(3, Math.round(Number(d.total) / maxDia * 100))}%"></i><small>${d.dia.slice(8)}</small></div>`).join('')}</div>` : '<div class="vazio">Nenhum orçamento fechado no período.</div>'}
+    </div>`;
+}
+
 /* ---- FINANCEIRO (plano Empresarial): contas a pagar e a receber ---- */
 const FIN = { mes: iso(new Date()).slice(0, 7), filtro: 'todos', lista: [] };
 const FORMAS_FIN = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão', transferencia: 'Transferência', boleto: 'Boleto', outro: 'Outro' };
-const CATS_FIN = ['Vendas do site', 'Vendas na loja', 'Serviços', 'Fornecedores', 'Aluguel', 'Salários', 'Água / luz / internet', 'Impostos', 'Transporte', 'Marketing', 'Outros'];
+const CATS_FIN = ['Vendas do site', 'Vendas na loja', 'Orçamentos', 'Custos de obra', 'Serviços', 'Fornecedores', 'Aluguel', 'Salários', 'Água / luz / internet', 'Impostos', 'Transporte', 'Marketing', 'Outros'];
 const addMes = (ym, d) => { const [y, m] = ym.split('-').map(Number); const t = new Date(y, m - 1 + d, 1); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0'); };
 const nomeMes = ym => { const [y, m] = ym.split('-').map(Number); const s = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
 const fimMes = ym => { const [y, m] = ym.split('-').map(Number); return iso(new Date(y, m, 0)); };
@@ -546,8 +574,8 @@ async function telaFinanceiro() {
   $('#conteudo').innerHTML = `<div class="card"><h2>💰 Financeiro
       <span class="fin-mes"><button class="btn sm" data-act="fin-mes" data-d="-1" aria-label="Mês anterior">◀</button><b>${nomeMes(FIN.mes)}</b><button class="btn sm" data-act="fin-mes" data-d="1" aria-label="Próximo mês">▶</button></span></h2>
     <div class="btn-row" style="margin-top:0"><button class="btn pri" data-act="fin-novo" data-tipo="entrada">+ A receber</button><button class="btn pri" data-act="fin-novo" data-tipo="saida" style="background:var(--danger);border-color:var(--danger)">+ A pagar</button>
-      <button class="btn" data-act="fin-importar" title="Traz para cá os pedidos pagos do site deste mês que ainda não estão no financeiro">Trazer vendas do site deste mês</button></div>
-    <p class="hint">Vendas do site marcadas como pagas entram aqui sozinhas. Contas pelo vencimento do mês escolhido; em aberto de meses anteriores também aparecem.</p></div>
+      <button class="btn" data-act="fin-importar" title="Traz para cá os pedidos pagos do site e os orçamentos fechados deste mês que ainda não estão no financeiro">Trazer vendas e orçamentos deste mês</button></div>
+    <p class="hint">Vendas do site marcadas como pagas e orçamentos aprovados (valor a receber e custos a pagar) entram aqui sozinhos. Contas pelo vencimento do mês escolhido; em aberto de meses anteriores também aparecem.</p></div>
     <div id="finCorpo"><div class="carregando">Carregando…</div></div>`;
   try {
     const de = FIN.mes + '-01', ate = fimMes(FIN.mes);
@@ -555,6 +583,7 @@ async function telaFinanceiro() {
       db.from('fin_lancamentos').select('*').eq('empresa_id', EMP).gte('vencimento', de).lte('vencimento', ate).order('vencimento').then(ok),
       db.from('fin_lancamentos').select('*').eq('empresa_id', EMP).lt('vencimento', de).is('pago_em', null).order('vencimento').then(ok)]);
     FIN.lista = [...atrasadas, ...doMes];
+    FIN.aguardando = await P.rpc('loj_relatorio_orcamentos', { p_empresa: EMP, p_de: de, p_ate: ate }).then(r => r && r.aguardando).catch(() => null);
   } catch (e) {
     $('#finCorpo').innerHTML = `<div class="card vazio">${esc(/fin_lancamentos/.test(e.message || '') ? 'Rode a migração 017_planos.sql no Supabase primeiro.' : e.message || e)}</div>`; return;
   }
@@ -576,12 +605,13 @@ function desenharFin() {
       <div class="tile"><small>A pagar</small><b>${money(aPagar)}</b></div>
       <div class="tile"><small>Saldo do mês (recebido − pago)</small><b style="color:${recebido - pago < 0 ? 'var(--danger)' : 'var(--ok)'}">${money(recebido - pago)}</b></div>
       <div class="tile"><small>Previsto (com o que está em aberto)</small><b>${money(recebido + aReceber - pago - aPagar)}</b></div>
+      ${FIN.aguardando && Number(FIN.aguardando.qtd) ? `<div class="tile" title="Ainda não entra no saldo: só quando o orçamento for aprovado."><small>Orçamentos aguardando resposta</small><b>${money(FIN.aguardando.total)}</b><small>${FIN.aguardando.qtd} enviado(s) · fora do saldo até aprovar</small></div>` : ''}
     </div>
     <div class="card"><div class="filtro-st">${filtros.map(([k, r]) => `<button class="${FIN.filtro === k ? 'on' : ''}" data-act="fin-filtro" data-f="${k}">${r}</button>`).join('')}</div>
       ${lista.map(l => `<div class="fin-linha ${l.tipo}${l.pago_em ? ' pago' : ''}">
         <div class="dt">${dataBR(l.vencimento).slice(0, 5)}</div>
         <div class="ds"><b>${esc(l.descricao)}</b><small>${[l.categoria, l.pago_em ? 'pago em ' + dataBR(l.pago_em) + (l.forma ? ' · ' + (FORMAS_FIN[l.forma] || l.forma) : '') : null].filter(Boolean).map(esc).join(' · ')}</small>
-          ${l.pago_em ? '<span class="tag ok">pago</span>' : vencido(l) ? '<span class="tag ver">vencido</span>' : '<span class="tag ama">em aberto</span>'}</div>
+          ${l.orcamento_id ? '<span class="tag az">orçamento</span> ' : ''}${l.pago_em ? '<span class="tag ok">pago</span>' : vencido(l) ? '<span class="tag ver">vencido</span>' : '<span class="tag ama">em aberto</span>'}</div>
         <div class="vl">${l.tipo === 'saida' ? '−' : '+'} ${money(l.valor)}</div>
         <div class="ac">${l.pago_em ? '' : `<button class="btn sm" data-act="fin-pagar" data-id="${l.id}">${l.tipo === 'saida' ? 'Paguei' : 'Recebi'}</button>`}<button class="btn sm" data-act="fin-editar" data-id="${l.id}">Editar</button></div>
       </div>`).join('') || '<div class="vazio">Nenhum lançamento aqui.</div>'}</div>`;
@@ -601,7 +631,7 @@ function formLanc(id, tipo) {
       <div><label>Forma</label><select name="forma"><option value="">—</option>${Object.entries(FORMAS_FIN).map(([k, v]) => `<option value="${k}" ${l.forma === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       ${id ? '' : `<div><label>Repetir todo mês</label><select name="repetir">${[1, 2, 3, 4, 5, 6, 9, 12].map(n => `<option value="${n}">${n === 1 ? 'Não repetir' : n + ' meses'}</option>`).join('')}</select></div>`}
       <div class="full"><label>Observação</label><input name="obs" maxlength="500" value="${esc(l.obs || '')}"></div>
-    </div>${l.pedido_id ? '<p class="hint">Lançado automaticamente por uma venda do site.</p>' : ''}
+    </div>${l.pedido_id ? '<p class="hint">Lançado automaticamente por uma venda do site.</p>' : ''}${l.orcamento_id ? '<p class="hint">Lançado automaticamente por um orçamento aprovado. Enquanto estiver em aberto, o valor acompanha o orçamento.</p>' : ''}
     <div class="btn-row"><button class="btn pri" id="btnLanc">Salvar</button>${id ? `<button type="button" class="btn perigo" data-act="fin-excluir" data-id="${id}">Excluir</button>` : ''}<button type="button" class="btn" data-act="fechar">Cancelar</button></div></form>`);
 }
 async function salvarLanc(form) {
@@ -634,8 +664,10 @@ async function excluirLanc(id) {
   await ok(db.from('fin_lancamentos').delete().eq('id', id)); fecharModal(); toast('Excluído.'); telaFinanceiro();
 }
 async function importarVendas() {
-  const n = await P.rpc('fin_importar_vendas', { p_empresa: EMP, p_de: FIN.mes + '-01', p_ate: fimMes(FIN.mes) });
-  toast(n ? `✓ ${n} venda(s) do site trazidas para o financeiro.` : 'Nenhuma venda paga nova neste mês.', 4000); telaFinanceiro();
+  const a = { p_empresa: EMP, p_de: FIN.mes + '-01', p_ate: fimMes(FIN.mes) };
+  const [n, o] = await Promise.all([P.rpc('fin_importar_vendas', a), P.rpc('fin_importar_orcamentos', a).catch(() => 0)]);
+  const partes = [n ? `${n} venda(s) do site` : '', o ? `${o} orçamento(s)` : ''].filter(Boolean);
+  toast(partes.length ? `✓ ${partes.join(' e ')} trazidos para o financeiro.` : 'Nada novo neste mês.', 4000); telaFinanceiro();
 }
 
 /* ---- SITE (configuração) ---- */
