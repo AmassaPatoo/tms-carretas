@@ -1,0 +1,114 @@
+/* =====================================================================
+   PLATAFORMA KE — TEMA DOURADO DO PLANO EMPRESARIAL
+   Carregado por core/plataforma.js só quando a empresa é do plano Empresarial.
+   html.premium       → interações (botão que afunda, brilho, onda, faíscas)
+                        e barra do topo dourada, em todos os módulos.
+   html.premium-tema  → painel escuro e dourado completo, nos módulos que
+                        usam modulos/cotacoes/cotacoes.css (Loja, Cotações, Romaneios).
+   Tudo dentro de @media screen: impressão e PDF continuam iguais.
+===================================================================== */
+@media screen {
+
+/* ---------- barra fina do topo (todos os módulos) ---------- */
+html.premium #plat-barra{background:linear-gradient(90deg,#1b1406,#3a2a0a 50%,#1b1406);color:#e9d9ad;border-bottom:1px solid #8a6a1c}
+html.premium #plat-barra a{background:rgba(247,215,116,.14);color:#ffe9a8;border:1px solid rgba(247,215,116,.35)}
+html.premium #plat-barra b{background:linear-gradient(180deg,#fff3c4,#f7d774 45%,#e6b325);-webkit-background-clip:text;background-clip:text;color:transparent}
+#plat-barra .pr-selo{display:inline-block;font-style:normal;margin-left:8px;font-size:10px;font-weight:800;letter-spacing:.08em;color:#2a1c03;background:linear-gradient(180deg,#fff3c4,#e6b325 60%,#b8860b);padding:2px 8px;border-radius:999px;vertical-align:1px}
+
+/* ---------- interações (todos os módulos) ---------- */
+.pr-onda{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
+.pr-onda i{position:absolute;border-radius:50%;background:rgba(255,246,210,.55);transform:scale(0);animation:prOnda .55s ease-out forwards}
+@keyframes prOnda{to{transform:scale(4);opacity:0}}
+.pr-brilho{position:relative;overflow:hidden}
+.pr-brilho::before{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;pointer-events:none;background:linear-gradient(100deg,transparent,rgba(255,255,255,.65),transparent);transform:skewX(-20deg);animation:prBrilho .6s ease-out}
+@keyframes prBrilho{to{left:130%}}
+#pr-faiscas{position:fixed;inset:0;pointer-events:none;z-index:9999}
+#pr-faiscas span{position:absolute;color:#ffe680;font-size:13px;text-shadow:0 0 6px rgba(255,200,60,.9);animation:prFaisca .7s ease-out forwards}
+@keyframes prFaisca{to{transform:translate(var(--x),var(--y)) scale(.3);opacity:0}}
+
+/* ---------- painel escuro e dourado (Loja, Cotações, Romaneios) ---------- */
+html.premium-tema{
+  --navy:#f7d774; --navy-2:#3a2a0a; --deep:#1b1406;
+  --orange:#e6b325; --orange-soft:#2a1f08; --orange-ink:#f7d774;
+  --bg:#120d04; --card:#1d1607; --ink:#f5ead0; --muted:#b9a170;
+  --line:#3a2b0d; --field:#0f0a03; --danger:#ff7b6b; --ok:#6fd697; --ok-soft:rgba(111,214,151,.13);
+  --shadow:inset 0 1px 0 rgba(255,230,150,.08),0 6px 20px rgba(0,0,0,.45);
+  --ouro:linear-gradient(180deg,#fff3c4,#f7d774 35%,#e6b325 65%,#b8860b);
+  color-scheme:dark;
+}
+html.premium-tema body{background:radial-gradient(ellipse at top,#2a1f08 0%,#120d04 55%,#0a0703 100%) fixed;color:var(--ink)}
+
+/* topo */
+html.premium-tema .topbar{background:linear-gradient(180deg,#3a2a0a,#1d1506);border-bottom:2px solid #c99a22;overflow:hidden}
+html.premium-tema .topbar::after{content:"";position:absolute;top:0;left:-40%;width:30%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,240,180,.16),transparent);transform:skewX(-20deg);animation:prVarre 6s ease-in-out infinite;pointer-events:none}
+@keyframes prVarre{0%,70%{left:-40%}100%{left:130%}}
+html.premium-tema .mark{background:linear-gradient(145deg,#fff3c4,#e6b325 45%,#7a5a0a);border-color:#fff3c4;box-shadow:0 0 14px rgba(240,190,60,.5)}
+html.premium-tema .brand strong{background:linear-gradient(180deg,#fff3c4,#f7d774 45%,#e6b325);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:16px}
+html.premium-tema .brand small{color:#cdb886;opacity:1}
+html.premium-tema .tb-btn{background:var(--ouro);border:1px solid #fff3c4;color:#2a1c03;font-weight:800;box-shadow:0 3px 0 #7a5a0a}
+html.premium-tema .tb-btn:hover{filter:brightness(1.06)}
+
+/* abas e filtros */
+html.premium-tema .abas{background:transparent}
+html.premium-tema .abas button,html.premium-tema .filtro-st button,html.premium-tema .seg button{background:#1c1507;border-color:#5c4413;color:#e8d39a;transition:transform .15s,background .2s}
+html.premium-tema .abas button.on,html.premium-tema .filtro-st button.on,html.premium-tema .seg button.on{background:var(--ouro);border-color:#fff3c4;color:#2a1c03;box-shadow:0 0 14px rgba(240,190,60,.45);transform:scale(1.05)}
+html.premium-tema .abas .cont{background:#ff7b3a}
+
+/* cartões */
+html.premium-tema .card,html.premium-tema .tile,html.premium-tema .im,html.premium-tema .net-filtros,html.premium-tema .ped{background:linear-gradient(180deg,#251b08,#161005);border:1px solid #6b4f12}
+html.premium-tema .card{border-color:#8a6a1c}
+html.premium-tema .tile b,html.premium-tema .card h2,html.premium-tema .vazio b{background:linear-gradient(180deg,#fff3c4,#f7d774 45%,#e6b325);-webkit-background-clip:text;background-clip:text;color:transparent}
+html.premium-tema .card h2 .btn,html.premium-tema .card h2 .selo-plano,html.premium-tema .card h2 .tag{-webkit-text-fill-color:initial}
+html.premium-tema .selo-plano{background:#2a1f08;border-color:#8a6a1c;color:#e9cf85}
+html.premium-tema .ped.novo{border-color:#f7d774;box-shadow:0 0 0 3px rgba(247,215,116,.2)}
+
+/* botões */
+html.premium-tema .btn{background:#1c1507;border-color:#8a6a1c;color:#f7d774;transition:transform .08s,box-shadow .08s}
+html.premium-tema .btn:hover{border-color:#f7d774}
+html.premium-tema .btn.pri{background:var(--ouro);border-color:#fff3c4;color:#2a1c03;font-weight:800;box-shadow:0 4px 0 #7a5a0a,0 0 12px rgba(240,190,60,.35)}
+html.premium-tema .btn.pri:active:not(:disabled),html.premium-tema .tb-btn:active{transform:translateY(3px);box-shadow:0 1px 0 #7a5a0a}
+html.premium-tema .btn.perigo{color:var(--danger);border-color:#6b2a1c}
+html.premium-tema .btn.zap{background:#1fa855;border-color:#1fa855;color:#fff}
+html.premium-tema .voltar{color:#f7d774}
+
+/* campos */
+html.premium-tema label{color:#e2c77a}
+html.premium-tema input,html.premium-tema select,html.premium-tema textarea{background:var(--field);border-color:#6b4f12;color:#ffe9a8}
+html.premium-tema input::placeholder,html.premium-tema textarea::placeholder{color:#8f7a4d}
+html.premium-tema input:focus,html.premium-tema select:focus,html.premium-tema textarea:focus{background:#160f04;border-color:#f7d774;box-shadow:0 0 0 3px rgba(247,215,116,.18)}
+html.premium-tema .sw input{background:#3a2b0d;box-shadow:inset 0 0 0 1px #5c4413}
+html.premium-tema .sw input::after{background:#7a6640}
+html.premium-tema .sw input:checked{background:linear-gradient(90deg,#b8860b,#f7d774);box-shadow:0 0 8px rgba(240,190,60,.55)}
+html.premium-tema .sw input:checked::after{background:#fff8e0;transition:left .25s cubic-bezier(.5,1.8,.5,1)}
+
+/* listas, etiquetas e tabelas */
+html.premium-tema .prod .th{background-color:#2a1f08;border:1px solid #6b4f12}
+html.premium-tema .tag{background:#2e230c;color:#d9bf7c}
+html.premium-tema .tag.az{background:#2e230c;color:#f7d774}
+html.premium-tema .tag.ver,html.premium-tema .tend.sobe{background:rgba(255,123,107,.14);color:#ff9d8f}
+html.premium-tema .tag.ama{background:rgba(247,215,116,.16);color:#ffe08a}
+html.premium-tema .tend.igual,html.premium-tema .prog{background:#2e230c}
+html.premium-tema table.t tr.grupo td,html.premium-tema .aviso-fiscal{background:#21180a}
+html.premium-tema table.t a{color:#f7d774;border-color:#8a6a1c}
+html.premium-tema .grafico{background:#120d04}
+html.premium-tema .comp-dif,html.premium-tema .fotos .add,html.premium-tema .importar .drop,html.premium-tema .it-row .x{background:#161005}
+html.premium-tema .aviso,html.premium-tema .custo,html.premium-tema .privado,html.premium-tema .resumo .tile.priv{background:#2a1f08!important;border-color:#8a6a1c!important;color:#f0d995}
+html.premium-tema .aviso.ok{background:var(--ok-soft)!important;border-color:#2f6b45!important;color:var(--ok)}
+html.premium-tema .robo-aviso.rodando,html.premium-tema .robo-aviso.atraso{background:#21180a;border-color:#6b4f12;color:#f0d995}
+html.premium-tema .rel-barras i{background:linear-gradient(180deg,#fff3c4,#e6b325 50%,#b8860b)}
+html.premium-tema .rb-bar{background:rgba(27,20,6,.97);border-top:1px solid #8a6a1c}
+
+/* janela e aviso de salvo */
+html.premium-tema .modal{background:rgba(5,3,0,.7)}
+html.premium-tema .modal-box{background:#1a1306;border:1px solid #8a6a1c}
+html.premium-tema .modal-box h3{color:#f7d774}
+html.premium-tema .modal-box h3 .x{background:#1c1507;border-color:#6b4f12;color:#e8d39a}
+html.premium-tema .toast{background:var(--ouro);color:#2a1c03;font-weight:800;box-shadow:0 6px 24px rgba(0,0,0,.5),0 0 16px rgba(240,190,60,.4);transform:translateX(-50%) translateY(60px);transition:transform .35s cubic-bezier(.5,1.6,.5,1),opacity .2s}
+html.premium-tema .toast.show{transform:translateX(-50%) translateY(0)}
+html.premium-tema .salvo{animation:prSalvo 1.2s}
+@keyframes prSalvo{0%{box-shadow:0 0 0 3px rgba(247,215,116,.7),0 0 14px rgba(247,215,116,.6);border-color:#f7d774}100%{box-shadow:none}}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .pr-onda,#pr-faiscas,.pr-brilho::before,html.premium-tema .topbar::after{display:none!important;animation:none!important}
+}
