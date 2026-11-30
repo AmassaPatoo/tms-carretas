@@ -122,37 +122,15 @@
 
   function blocoAssinatura(e) {
     const a = st.ass[e.id] || {}, s = situacao(a);
-    const inicio = a.inicio || String(e.criado_em || '').slice(0, 10) || hojeISO();
-    const planoSel = a.plano || '';
-    const temNaLista = !planoSel || PLANOS.some(([n]) => n === planoSel);
+    const inicio = a.inicio || String(e.criado_em || '').slice(0, 10);
     return `<div class="dev-bloco"><h3>Assinatura <span class="ass-selo ${s.cls}">${esc(s.txt)}</span></h3>
-      <form class="ass-form" data-form="ass">
-        <label>Plano<select name="plano" data-act="plano-sel">
-          <option value="">— escolha —</option>
-          ${PLANOS.map(([n, v]) => `<option value="${esc(n)}" data-valor="${v}"${planoSel === n ? ' selected' : ''}>${esc(n)} · ${dinheiro(v)}</option>`).join('')}
-          ${temNaLista ? '' : `<option value="${esc(planoSel)}" selected>${esc(planoSel)}</option>`}
-        </select></label>
-        <label>Mensalidade (R$)<input name="valor" inputmode="decimal" value="${a.valor != null ? Number(a.valor).toFixed(2).replace('.', ',') : ''}" placeholder="79,90"></label>
-        <label>Cliente desde<input name="inicio" type="date" value="${esc(inicio)}"></label>
-        <label>Pago até (vencimento)<input name="vencimento" type="date" value="${esc(a.vencimento || '')}"></label>
-        <label class="full">Anotação<input name="obs" maxlength="500" value="${esc(a.obs || '')}" placeholder="Ex.: paga no Pix todo dia 10; implantação R$ 150 paga em 30/11"></label>
-        <p class="sub full" style="margin:0;font-size:12.5px">Entrou ${esc(tempoDesde(inicio))} (${dataBR(inicio)})${a.vencimento ? ` · vence em ${dataBR(a.vencimento)}` : ''}.</p>
-        <div class="dev-acoes full">
-          <button class="btn sm auto pri">Salvar assinatura</button>
-          <button type="button" class="btn sm auto" data-act="renovar" data-meses="1">+1 mês</button>
-          <button type="button" class="btn sm auto" data-act="renovar" data-meses="3">+3 meses</button>
-          <button type="button" class="btn sm auto" data-act="renovar" data-meses="12">+12 meses</button>
-        </div>
-      </form></div>`;
-  }
-
-  async function salvarAss(emp, campos, msg) {
-    const atual = st.ass[emp.id] || {};
-    const row = { empresa_id: emp.id, plano: atual.plano ?? null, valor: atual.valor ?? null, inicio: atual.inicio ?? null, vencimento: atual.vencimento ?? null, obs: atual.obs ?? null,
-      ...campos, atualizado_em: new Date().toISOString() };
-    ok(await db.from('dev_empresa_opcoes').upsert(row));
-    toast(msg); await carregar();
-    document.getElementById('emp-' + emp.id)?.scrollIntoView({ block: 'nearest' });
+      <div class="dev-nums">
+        <span><b>${esc(a.plano || 'Sem plano')}</b>${a.valor != null ? ' · ' + dinheiro(a.valor) + '/mês' : ''}</span>
+        ${inicio ? `<span>Cliente desde <b>${dataBR(inicio)}</b> · ${esc(tempoDesde(inicio))}</span>` : ''}
+        <span>Pago até <b>${dataBR(a.vencimento)}</b></span>
+      </div>
+      <div class="dev-acoes"><a class="btn sm auto pri" href="assinatura.html?empresa=${encodeURIComponent(e.id)}">💳 Abrir assinatura e pagamentos →</a></div>
+    </div>`;
   }
 
   function cardEmpresa(e) {
@@ -203,17 +181,6 @@
 
   /* ---------------- ações ---------------- */
   document.addEventListener('submit', async ev => {
-    if (ev.target.dataset.form === 'ass') {
-      ev.preventDefault();
-      const card = ev.target.closest('[data-emp]'), emp = st.empresas.find(e => e.id === card.dataset.emp), f = dados(ev.target);
-      const valor = String(f.valor || '').trim() === '' ? null : (String(f.valor).includes(',') ? Number(String(f.valor).replace(/\./g, '').replace(',', '.')) : Number(f.valor));
-      if (valor != null && !(valor >= 0)) return toast('Mensalidade inválida. Ex.: 79,90');
-      if (f.inicio && f.vencimento && f.vencimento < f.inicio) return toast('O vencimento não pode ser antes da data de entrada.');
-      return ocupado(ev.submitter, async () => {
-        try { await salvarAss(emp, { plano: f.plano || null, valor, inicio: f.inicio || null, vencimento: f.vencimento || null, obs: String(f.obs || '').trim() || null }, 'Assinatura salva.'); }
-        catch (e) { erro(e); }
-      });
-    }
     if (ev.target.id !== 'fPlat') return;
     ev.preventDefault();
     const nome = dados(ev.target).nome.trim(); if (!nome) return;
@@ -232,13 +199,6 @@
         case 'editar': return formEmpresa(emp);
         case 'pessoa': return formPessoa(emp);
         case 'entrar': P.definirEmpresa(emp.id); location.href = P.raiz + 'index.html'; return;
-        case 'renovar': {
-          const n = +b.dataset.meses, a = st.ass[emp.id] || {}, hoje = hojeISO();
-          const base = a.vencimento && a.vencimento > hoje ? a.vencimento : hoje;
-          const novo = somaMeses(base, n);
-          if (!confirm(`Renovar ${emp.nome} por ${n} ${n === 1 ? 'mês' : 'meses'}?\nNovo vencimento: ${dataBR(novo)}`)) return;
-          return ocupado(b, () => salvarAss(emp, { vencimento: novo, inicio: a.inicio || String(emp.criado_em || '').slice(0, 10) || hoje }, `Renovado até ${dataBR(novo)}.`));
-        }
         case 'abrir-loja': P.definirEmpresa(emp.id); location.href = P.raiz + 'modulos/loja/index.html?empresa=' + emp.id; return;
         case 'mod': {
           const cod = b.dataset.mod, linha = st.mods.find(x => x.empresa_id === emp.id && x.modulo === cod);
@@ -259,7 +219,6 @@
 
   document.addEventListener('change', async ev => {
     const el = ev.target, card = el.closest('[data-emp]'); if (!card) return;
-    if (el.dataset.act === 'plano-sel') { const o = el.selectedOptions[0]; if (o && o.dataset.valor != null) el.form.elements.valor.value = Number(o.dataset.valor).toFixed(2).replace('.', ','); return; }
     const emp = st.empresas.find(e => e.id === card.dataset.emp);
     try {
       if (el.dataset.act === 'papel') {
