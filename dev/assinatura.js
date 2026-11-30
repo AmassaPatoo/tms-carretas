@@ -16,7 +16,8 @@
   const P = window.Plataforma, db = P.db, esc = P.esc;
   const $ = s => document.querySelector(s);
   const EMP = new URLSearchParams(location.search).get('empresa');
-  const PLANOS = [['Lançamento', 79.90], ['Essencial', 49.90], ['Profissional', 89.90], ['Empresarial', 149.90], ['Cortesia', 0]];
+  // Essencial/Profissional/Empresarial travam recursos (migração 017). Outros nomes = tudo liberado.
+  const PLANOS = [['Essencial', 59.90], ['Profissional', 89.90], ['Empresarial', 149.90], ['Lançamento', 79.90], ['Cortesia', 0]];
   const FORMAS = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão', transferencia: 'Transferência', boleto: 'Boleto', outro: 'Outro' };
   const AVISO_DIAS = 7;
   const st = { emp: null, ass: {}, pags: [] };

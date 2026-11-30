@@ -15,7 +15,8 @@
 
   /* ---------------- assinaturas ---------------- */
   // Planos sugeridos (o valor pode ser mudado em cada empresa).
-  const PLANOS = [['Lançamento', 79.90], ['Essencial', 49.90], ['Profissional', 89.90], ['Empresarial', 149.90], ['Cortesia', 0]];
+  // Essencial/Profissional/Empresarial travam recursos (migração 017). Outros nomes = tudo liberado.
+  const PLANOS = [['Essencial', 59.90], ['Profissional', 89.90], ['Empresarial', 149.90], ['Lançamento', 79.90], ['Cortesia', 0]];
   const AVISO_DIAS = 7; // a partir de quantos dias antes do vencimento fica amarelo
   const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const dataBR = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—';

@@ -14,6 +14,10 @@ let CFG = null;                  // linha de loj_config (null = site ainda não 
 let PRODUTOS = [], OBRAS = [], PEDIDOS = [], SOLIC = [];
 const UI = { aba: 'materiais', busca: '', fPed: 'abertos', fSol: 'nova', novos: new Set() };
 let edFotos = [];                // fotos do cadastro aberto no modal
+// O que o plano da empresa libera (core_meu_plano). Sem a migração 017: tudo liberado.
+let PLANO = { plano: 'completo', nome: 'Completo', max_produtos: null, max_equipe: null, vendas_online: true, banners: true, relatorios: true, financeiro: true, dominio: true };
+const pode = r => !!PLANO[r];
+const PLANO_DE = { vendas_online: 'Profissional', banners: 'Profissional', relatorios: 'Empresarial', financeiro: 'Empresarial', dominio: 'Empresarial' };
 let edModo = 'produto';          // 'produto' (só fotos, até 8) ou 'obra' (fotos e vídeos, até 12)
 const ehVideo = u => /youtube\.com|youtu\.be/i.test(u) || /\.(mp4|webm|mov)(\?|#|$)/i.test(u);
 const ytId = u => (String(u).match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/) || [])[1];
@@ -60,6 +64,8 @@ async function carregarTudo() {
     db.from('loj_solicitacoes').select('*').eq('empresa_id', EMP).order('criado_em', { ascending: false }).limit(300).then(ok)
   ]);
   CFG = cfg; PRODUTOS = prods; OBRAS = obras; PEDIDOS = peds; SOLIC = sols;
+  const pl = await P.rpc('core_meu_plano', { p_empresa: EMP }).catch(() => null);
+  if (pl && pl.plano) PLANO = pl;
   const temOrc = (CTX.empresa.modulos || []).includes('orcamentos');
   const op = await db.from('dev_empresa_opcoes').select('loja_integra_orcamentos').eq('empresa_id', EMP).maybeSingle();
   // sem a migração 014 ainda: mantém o comportamento antigo (integrado se tiver Orçamentos)
@@ -82,7 +88,7 @@ const TEXTOS_SITE = [
     ['botao_obras', 'Botão 2 do topo', 'Conhecer nossas obras'], ['botao_servicos', 'Botão de serviços do topo', 'Contratar instalação'],
     ['busca', 'Texto dentro da busca', 'Busque materiais, serviços ou obras…'], ['ao_vivo', 'Selo ao lado da busca', 'ao vivo'],
     ['aba_navegador', 'Nome na aba do navegador (depois do nome da loja)', 'Materiais e instalação']]],
-  ['Seções', [['titulo_materiais', 'Título da seção de produtos', 'Materiais para sua obra'], ['botao_detalhes', 'Botão do card de produto', 'VER DETALHES'],
+  ['Seções', [['titulo_materiais', 'Título da seção de produtos', 'Materiais para sua obra'], ['botao_detalhes', 'Botão do card de produto', 'VER DETALHES'], ['botao_whatsapp', 'Botão de pedir pelo WhatsApp (plano Essencial)', 'Pedir pelo WhatsApp'],
     ['vazio_materiais', 'Quando não há produtos', 'Catálogo em atualização. Fale com a gente pelo WhatsApp.'], ['vazio_busca', 'Quando a busca não acha nada', 'Nada encontrado nessa busca.'],
     ['titulo_servicos', 'Título da seção de serviços', 'Mão de obra especializada'], ['servico_descricao', 'Descrição dos cards de serviço', 'Avaliação do ambiente, planejamento e execução conforme orçamento aprovado.'],
     ['botao_orcamento', 'Botão dos cards de serviço', 'Solicitar orçamento'],
@@ -105,7 +111,8 @@ function contadores() {
 /* ---------------- render ---------------- */
 function render() {
   if (UI.aba !== 'site') document.body.classList.remove('com-previa');
-  document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.aba === UI.aba));
+  document.querySelectorAll('#abas button').forEach(b => { b.classList.toggle('on', b.dataset.aba === UI.aba); b.classList.toggle('trava', !!b.dataset.recurso && !pode(b.dataset.recurso)); });
+  document.querySelectorAll('#abas [data-aba="relatorios"],#abas [data-aba="financeiro"]').forEach(b => { b.hidden = !CFG && !pode(b.dataset.recurso); });
   document.querySelectorAll('#abas [data-rot]').forEach(el => { el.textContent = nomeAba(el.dataset.rot); });
   contadores();
   const c = $('#conteudo');
@@ -114,7 +121,26 @@ function render() {
       <button class="btn pri" data-act="aba" data-aba="site">⚙️ Configurar o site</button></div>`;
     return;
   }
-  ({ materiais: telaMateriais, pedidos: telaPedidos, solicitacoes: telaSolicitacoes, obras: telaObras, site: telaSite })[UI.aba]();
+  const btn = document.querySelector(`#abas [data-aba="${UI.aba}"]`);
+  if (btn && btn.dataset.recurso && !pode(btn.dataset.recurso)) return telaBloqueada(btn.dataset.recurso);
+  ({ materiais: telaMateriais, pedidos: telaPedidos, solicitacoes: telaSolicitacoes, obras: telaObras, site: telaSite, relatorios: telaRelatorios, financeiro: telaFinanceiro })[UI.aba]();
+}
+
+/* ---- PLANO: o que não está no plano aparece com cadeado e uma explicação ---- */
+const BLOQ = {
+  vendas_online: ['🛒 Carrinho, Pix e pedidos pelo site', 'No seu plano o cliente pede cada produto pelo WhatsApp. Com o plano Profissional o site ganha carrinho de compras, pagamento por Pix, reserva automática do estoque e esta tela para acompanhar e separar os pedidos.'],
+  relatorios: ['📊 Relatórios de vendas', 'Faturamento por período, ticket médio, produtos mais vendidos e melhores clientes. Faz parte do plano Empresarial.'],
+  financeiro: ['💰 Controle financeiro', 'Contas a pagar e a receber, vencimentos, saldo do mês e as vendas do site entrando sozinhas. Faz parte do plano Empresarial.']
+};
+function telaBloqueada(r) {
+  const [t, d] = BLOQ[r] || ['Recurso de outro plano', ''];
+  $('#conteudo').innerHTML = `<div class="card bloq"><div class="cad">🔒</div><h2>${t}</h2><p class="sub">${d}</p>
+    <p class="hint">Seu plano: <b>${esc(PLANO.nome)}</b>. Disponível a partir do plano <b>${PLANO_DE[r] || 'Empresarial'}</b>.</p>
+    <button class="btn pri" data-act="plano-zap">Quero mudar de plano</button></div>`;
+}
+function selPlano() {
+  const lim = (n, max, rot) => max == null ? `${n} ${rot}` : `${n} de ${max} ${rot}`;
+  return `<span class="selo-plano" title="Plano da empresa">Plano ${esc(PLANO.nome)} · ${lim(PRODUTOS.length, PLANO.max_produtos, 'produtos')}</span>`;
 }
 
 /* ---- MATERIAIS ---- */
@@ -129,12 +155,12 @@ function telaMateriais() {
     ${CFG && !CFG.publicado ? `<div class="aviso">O site ainda está <b>fora do ar</b>. Quando os materiais estiverem prontos, ligue em <a href="#" data-act="aba" data-aba="site">⚙️ Site</a>.</div>` : ''}
     <div class="tiles">
       <div class="tile"><small>No site</small><b>${pub.length}</b></div>
-      <div class="tile"><small>Esgotados no site</small><b style="color:${baixo ? 'var(--danger)' : 'var(--navy)'}">${baixo}</b></div>
-      <div class="tile"><small>Com reserva de pedido</small><b>${reservado}</b></div>
+      ${pode('vendas_online') ? `<div class="tile"><small>Esgotados no site</small><b style="color:${baixo ? 'var(--danger)' : 'var(--navy)'}">${baixo}</b></div>
+      <div class="tile"><small>Com reserva de pedido</small><b>${reservado}</b></div>` : `<div class="tile"><small>Cadastrados</small><b>${PRODUTOS.length}${PLANO.max_produtos != null ? ` <small style="display:inline">de ${PLANO.max_produtos}</small>` : ''}</b></div>`}
     </div>
     <div class="card">
-      <h2>📦 Materiais disponíveis <button class="btn pri sm dir" data-act="prod-novo">+ Novo material</button></h2>
-      <p class="sub">Altere preço e estoque direto na lista: o site do cliente atualiza na hora. "Disponível" = estoque − reservado por pedidos em aberto.</p>
+      <h2>📦 Materiais disponíveis ${selPlano()} <button class="btn pri sm dir" data-act="prod-novo">+ Novo material</button></h2>
+      <p class="sub">${pode('vendas_online') ? 'Altere preço e estoque direto na lista: o site do cliente atualiza na hora. "Disponível" = estoque − reservado por pedidos em aberto.' : 'Altere o preço direto na lista: o site do cliente atualiza na hora. No site, cada produto tem o botão "Pedir pelo WhatsApp".'}</p>
       <div class="barra-filtros"><input id="busca" placeholder="Buscar material…" value="${esc(UI.busca)}"></div>
       <div id="listaProd" style="margin-top:6px">${lista.map(linhaProduto).join('') || (PRODUTOS.length ? '<div class="vazio">Nada encontrado.</div>' :
         `<div class="vazio"><b>Nenhum material cadastrado</b>Cadastre o primeiro ou comece com os 4 materiais do site (cola, piso, rodapé e ripado), ainda ocultos para você revisar.
@@ -147,10 +173,10 @@ function linhaProduto(p) {
   const foto = p.fotos && p.fotos[0];
   return `<div class="prod ${p.publicado ? '' : 'oculto'}" data-id="${p.id}">
     <div class="th" style="${foto ? `background-image:url('${esc(foto)}')` : ''}">${foto ? '' : '📦'}</div>
-    <div class="info"><b>${esc(p.nome)}</b><small>${esc(p.categoria)} · disponível ${fmtN(disp)} ${esc(p.unidade)}${Number(p.reservado) > 0 ? ` (${fmtN(p.reservado)} reservado)` : ''}</small>
-      ${p.publicado ? '' : '<span class="tag">oculto</span>'}${p.publicado && disp <= 0 ? '<span class="tag ver">esgotado</span>' : ''}</div>
+    <div class="info"><b>${esc(p.nome)}</b><small>${esc(p.categoria)}${pode('vendas_online') ? ` · disponível ${fmtN(disp)} ${esc(p.unidade)}${Number(p.reservado) > 0 ? ` (${fmtN(p.reservado)} reservado)` : ''}` : ` · por ${esc(p.unidade)}`}</small>
+      ${p.publicado ? '' : '<span class="tag">oculto</span>'}${pode('vendas_online') && p.publicado && disp <= 0 ? '<span class="tag ver">esgotado</span>' : ''}</div>
     <div class="cel pr"><label>Preço / ${esc(p.unidade)}</label><div class="money"><span>R$</span><input data-campo="preco" data-id="${p.id}" inputmode="decimal" value="${inMoeda(p.preco)}"></div></div>
-    <div class="cel es"><label>Estoque (${esc(p.unidade)})</label><input data-campo="estoque" data-id="${p.id}" inputmode="decimal" value="${inNum(p.estoque)}"></div>
+    <div class="cel es">${pode('vendas_online') ? `<label>Estoque (${esc(p.unidade)})</label><input data-campo="estoque" data-id="${p.id}" inputmode="decimal" value="${inNum(p.estoque)}">` : ''}</div>
     <div class="acoes"><label class="sw" title="Mostrar no site"><input type="checkbox" data-campo="publicado" data-id="${p.id}" ${p.publicado ? 'checked' : ''}><span>Site</span></label>
       <button class="btn sm" data-act="prod-editar" data-id="${p.id}">Editar</button></div>
   </div>`;
@@ -186,6 +212,12 @@ async function usarExemplos() {
   toast('4 materiais criados, ocultos e com estoque 0. Revise preço, estoque e fotos e ligue "Site".', 6000);
 }
 
+function limiteProdutos() {
+  abrirModal(`${cab('Limite do plano')}<p>Seu plano <b>${esc(PLANO.nome)}</b> permite até <b>${PLANO.max_produtos}</b> produtos, e você já tem ${PRODUTOS.length}.</p>
+    <p class="hint">Exclua produtos que não usa mais ou mude de plano para cadastrar mais.</p>
+    <div class="btn-row"><button class="btn pri" data-act="plano-zap">Quero mudar de plano</button><button class="btn" data-act="fechar">Fechar</button></div>`);
+}
+
 /* cadastro / edição de material */
 function formProduto(id) {
   const p = PRODUTOS.find(x => x.id === id) || { nome: '', categoria: '', unidade: 'un', preco: '', estoque: '', descricao: '', tecnico: '', beneficios: '', cuidados: '', fotos: [], publicado: true, ordem: (PRODUTOS.length + 1) * 10 };
@@ -197,7 +229,7 @@ function formProduto(id) {
       <div><label>Categoria</label><input name="categoria" required maxlength="40" list="dlCats" value="${esc(p.categoria)}"><datalist id="dlCats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
       <div><label>Unidade de venda</label><input name="unidade" required maxlength="12" list="dlUn" value="${esc(p.unidade)}"><datalist id="dlUn">${['m²', 'un', 'lata', 'barra', 'peça', 'caixa', 'rolo', 'm', 'kg'].map(u => `<option value="${u}">`).join('')}</datalist></div>
       <div><label>Preço (R$)</label><div class="money"><span>R$</span><input name="preco" required inputmode="decimal" value="${inMoeda(p.preco)}"></div></div>
-      <div><label>Estoque físico</label><input name="estoque" required inputmode="decimal" value="${inNum(p.estoque)}"></div>
+      <div ${pode('vendas_online') ? '' : 'hidden'}><label>Estoque físico</label><input name="estoque" ${pode('vendas_online') ? 'required' : ''} inputmode="decimal" value="${inNum(p.estoque === '' ? (pode('vendas_online') ? '' : 0) : p.estoque)}"></div>
       <div class="full"><label>Descrição curta (aparece no cartão)</label><textarea name="descricao" rows="2" maxlength="600">${esc(p.descricao)}</textarea></div>
       <div class="full"><label>Características técnicas</label><textarea name="tecnico" rows="2" maxlength="1500">${esc(p.tecnico)}</textarea></div>
       <div class="full"><label>Benefícios</label><textarea name="beneficios" rows="2" maxlength="1500">${esc(p.beneficios)}</textarea></div>
@@ -455,6 +487,157 @@ async function salvarObra(form) {
   } catch (e) { $('#btnSalvarObra').disabled = false; erro(e); }
 }
 
+/* ---- RELATÓRIOS DE VENDAS (plano Empresarial) ---- */
+const REL = { periodo: 'mes', de: '', ate: '' };
+const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const dataBR = s => s ? s.split('-').reverse().join('/') : '';
+function periodoRel() {
+  const h = new Date(), y = h.getFullYear(), m = h.getMonth();
+  switch (REL.periodo) {
+    case 'mes': return [iso(new Date(y, m, 1)), iso(h)];
+    case 'passado': return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))];
+    case '30': return [iso(new Date(Date.now() - 29 * 864e5)), iso(h)];
+    case '90': return [iso(new Date(Date.now() - 89 * 864e5)), iso(h)];
+    case 'ano': return [iso(new Date(y, 0, 1)), iso(h)];
+    default: return [REL.de || iso(new Date(y, m, 1)), REL.ate || iso(h)];
+  }
+}
+async function telaRelatorios() {
+  const [de, ate] = periodoRel();
+  const ps = [['mes', 'Este mês'], ['passado', 'Mês passado'], ['30', '30 dias'], ['90', '90 dias'], ['ano', 'Este ano'], ['outro', 'Escolher datas']];
+  $('#conteudo').innerHTML = `<div class="card"><h2>📊 Relatórios de vendas</h2>
+    <div class="filtro-st">${ps.map(([k, r]) => `<button class="${REL.periodo === k ? 'on' : ''}" data-act="rel-periodo" data-p="${k}">${r}</button>`).join('')}</div>
+    ${REL.periodo === 'outro' ? `<div class="grid" style="max-width:420px"><div><label>De</label><input type="date" id="relDe" value="${de}"></div><div><label>Até</label><input type="date" id="relAte" value="${ate}"></div></div>` : ''}
+    <p class="hint">Vendas do site de ${dataBR(de)} a ${dataBR(ate)}. Contam os pedidos pagos (pagos, separando, prontos e entregues).</p></div>
+    <div id="relCorpo"><div class="carregando">Calculando…</div></div>`;
+  let r;
+  try { r = await P.rpc('loj_relatorio', { p_empresa: EMP, p_de: de, p_ate: ate }); }
+  catch (e) { $('#relCorpo').innerHTML = `<div class="card vazio">${esc(/loj_relatorio/.test(e.message || '') ? 'Rode a migração 017_planos.sql no Supabase primeiro.' : e.message || e)}</div>`; return; }
+  if (UI.aba !== 'relatorios') return;
+  const s = r.resumo || {}, dias = r.por_dia || [];
+  const maxDia = Math.max(1, ...dias.map(d => Number(d.total)));
+  const pct = (a, b) => b > 0 ? Math.round(a / b * 100) + '%' : '—';
+  $('#relCorpo').innerHTML = `<div class="tiles">
+      <div class="tile"><small>Faturamento</small><b>${money(s.faturamento)}</b></div>
+      <div class="tile"><small>Vendas pagas</small><b>${s.vendas || 0}</b></div>
+      <div class="tile"><small>Ticket médio</small><b>${money(s.ticket)}</b></div>
+      <div class="tile"><small>Clientes diferentes</small><b>${s.clientes || 0}</b></div>
+      <div class="tile"><small>Pix / Cartão</small><b style="font-size:17px">${pct(s.pix, s.faturamento)} / ${pct(s.cartao, s.faturamento)}</b></div>
+      <div class="tile"><small>Cancelados ou expirados</small><b style="color:${s.cancelados ? 'var(--danger)' : 'var(--navy)'}">${s.cancelados || 0}</b></div>
+    </div>
+    <div class="card"><h2>Faturamento por dia</h2>
+      ${dias.length ? `<div class="rel-barras">${dias.map(d => `<div title="${dataBR(d.dia)}: ${money(d.total)} (${d.vendas} venda${d.vendas > 1 ? 's' : ''})"><i style="height:${Math.max(3, Math.round(Number(d.total) / maxDia * 100))}%"></i><small>${d.dia.slice(8)}</small></div>`).join('')}</div>` : '<div class="vazio">Nenhuma venda paga no período.</div>'}</div>
+    <div class="rel-duas">
+      <div class="card"><h2>Mais vendidos</h2>${(r.produtos || []).length ? `<table class="rel-tab"><tr><th>Produto</th><th>Qtd.</th><th>Total</th></tr>${r.produtos.map(p => `<tr><td>${esc(p.nome)}</td><td>${fmtN(p.qtd)} ${esc(p.unidade || '')}</td><td>${money(p.total)}</td></tr>`).join('')}</table>` : '<div class="vazio">Sem vendas.</div>'}</div>
+      <div class="card"><h2>Melhores clientes</h2>${(r.clientes || []).length ? `<table class="rel-tab"><tr><th>Cliente</th><th>Pedidos</th><th>Total</th></tr>${r.clientes.map(c => `<tr><td>${esc(c.nome)}<br><small>${esc(foneBR(c.telefone))}</small></td><td>${c.pedidos}</td><td>${money(c.total)}</td></tr>`).join('')}</table>` : '<div class="vazio">Sem vendas.</div>'}</div>
+    </div>`;
+}
+
+/* ---- FINANCEIRO (plano Empresarial): contas a pagar e a receber ---- */
+const FIN = { mes: iso(new Date()).slice(0, 7), filtro: 'todos', lista: [] };
+const FORMAS_FIN = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão', transferencia: 'Transferência', boleto: 'Boleto', outro: 'Outro' };
+const CATS_FIN = ['Vendas do site', 'Vendas na loja', 'Serviços', 'Fornecedores', 'Aluguel', 'Salários', 'Água / luz / internet', 'Impostos', 'Transporte', 'Marketing', 'Outros'];
+const addMes = (ym, d) => { const [y, m] = ym.split('-').map(Number); const t = new Date(y, m - 1 + d, 1); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0'); };
+const nomeMes = ym => { const [y, m] = ym.split('-').map(Number); const s = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
+const fimMes = ym => { const [y, m] = ym.split('-').map(Number); return iso(new Date(y, m, 0)); };
+const hoje = () => iso(new Date());
+const vencido = l => !l.pago_em && l.vencimento < hoje();
+async function telaFinanceiro() {
+  $('#conteudo').innerHTML = `<div class="card"><h2>💰 Financeiro
+      <span class="fin-mes"><button class="btn sm" data-act="fin-mes" data-d="-1" aria-label="Mês anterior">◀</button><b>${nomeMes(FIN.mes)}</b><button class="btn sm" data-act="fin-mes" data-d="1" aria-label="Próximo mês">▶</button></span></h2>
+    <div class="btn-row" style="margin-top:0"><button class="btn pri" data-act="fin-novo" data-tipo="entrada">+ A receber</button><button class="btn pri" data-act="fin-novo" data-tipo="saida" style="background:var(--danger);border-color:var(--danger)">+ A pagar</button>
+      <button class="btn" data-act="fin-importar" title="Traz para cá os pedidos pagos do site deste mês que ainda não estão no financeiro">Trazer vendas do site deste mês</button></div>
+    <p class="hint">Vendas do site marcadas como pagas entram aqui sozinhas. Contas pelo vencimento do mês escolhido; em aberto de meses anteriores também aparecem.</p></div>
+    <div id="finCorpo"><div class="carregando">Carregando…</div></div>`;
+  try {
+    const de = FIN.mes + '-01', ate = fimMes(FIN.mes);
+    const [doMes, atrasadas] = await Promise.all([
+      db.from('fin_lancamentos').select('*').eq('empresa_id', EMP).gte('vencimento', de).lte('vencimento', ate).order('vencimento').then(ok),
+      db.from('fin_lancamentos').select('*').eq('empresa_id', EMP).lt('vencimento', de).is('pago_em', null).order('vencimento').then(ok)]);
+    FIN.lista = [...atrasadas, ...doMes];
+  } catch (e) {
+    $('#finCorpo').innerHTML = `<div class="card vazio">${esc(/fin_lancamentos/.test(e.message || '') ? 'Rode a migração 017_planos.sql no Supabase primeiro.' : e.message || e)}</div>`; return;
+  }
+  if (UI.aba === 'financeiro') desenharFin();
+}
+function desenharFin() {
+  const L = FIN.lista, soma = f => L.filter(f).reduce((t, l) => t + Number(l.valor), 0);
+  const doMes = l => l.vencimento.slice(0, 7) === FIN.mes;
+  const recebido = soma(l => l.tipo === 'entrada' && l.pago_em && doMes(l)), aReceber = soma(l => l.tipo === 'entrada' && !l.pago_em);
+  const pago = soma(l => l.tipo === 'saida' && l.pago_em && doMes(l)), aPagar = soma(l => l.tipo === 'saida' && !l.pago_em);
+  const nVenc = L.filter(vencido).length;
+  const filtros = [['todos', 'Todos'], ['entrada', 'Entradas'], ['saida', 'Saídas'], ['aberto', 'Em aberto'], ['vencido', `Vencidos${nVenc ? ' (' + nVenc + ')' : ''}`], ['pago', 'Pagos']];
+  const f = { todos: () => true, entrada: l => l.tipo === 'entrada', saida: l => l.tipo === 'saida', aberto: l => !l.pago_em, vencido: vencido, pago: l => !!l.pago_em }[FIN.filtro];
+  const lista = L.filter(f);
+  $('#finCorpo').innerHTML = `<div class="tiles">
+      <div class="tile"><small>Recebido no mês</small><b style="color:var(--ok)">${money(recebido)}</b></div>
+      <div class="tile"><small>A receber</small><b>${money(aReceber)}</b></div>
+      <div class="tile"><small>Pago no mês</small><b style="color:var(--danger)">${money(pago)}</b></div>
+      <div class="tile"><small>A pagar</small><b>${money(aPagar)}</b></div>
+      <div class="tile"><small>Saldo do mês (recebido − pago)</small><b style="color:${recebido - pago < 0 ? 'var(--danger)' : 'var(--ok)'}">${money(recebido - pago)}</b></div>
+      <div class="tile"><small>Previsto (com o que está em aberto)</small><b>${money(recebido + aReceber - pago - aPagar)}</b></div>
+    </div>
+    <div class="card"><div class="filtro-st">${filtros.map(([k, r]) => `<button class="${FIN.filtro === k ? 'on' : ''}" data-act="fin-filtro" data-f="${k}">${r}</button>`).join('')}</div>
+      ${lista.map(l => `<div class="fin-linha ${l.tipo}${l.pago_em ? ' pago' : ''}">
+        <div class="dt">${dataBR(l.vencimento).slice(0, 5)}</div>
+        <div class="ds"><b>${esc(l.descricao)}</b><small>${[l.categoria, l.pago_em ? 'pago em ' + dataBR(l.pago_em) + (l.forma ? ' · ' + (FORMAS_FIN[l.forma] || l.forma) : '') : null].filter(Boolean).map(esc).join(' · ')}</small>
+          ${l.pago_em ? '<span class="tag ok">pago</span>' : vencido(l) ? '<span class="tag ver">vencido</span>' : '<span class="tag ama">em aberto</span>'}</div>
+        <div class="vl">${l.tipo === 'saida' ? '−' : '+'} ${money(l.valor)}</div>
+        <div class="ac">${l.pago_em ? '' : `<button class="btn sm" data-act="fin-pagar" data-id="${l.id}">${l.tipo === 'saida' ? 'Paguei' : 'Recebi'}</button>`}<button class="btn sm" data-act="fin-editar" data-id="${l.id}">Editar</button></div>
+      </div>`).join('') || '<div class="vazio">Nenhum lançamento aqui.</div>'}</div>`;
+}
+function formLanc(id, tipo) {
+  const l = FIN.lista.find(x => x.id === id) || { tipo: tipo || 'entrada', descricao: '', categoria: '', valor: '', vencimento: FIN.mes === hoje().slice(0, 7) ? hoje() : FIN.mes + '-01', pago_em: null, forma: '', obs: '' };
+  const sai = l.tipo === 'saida';
+  abrirModal(`${cab(id ? 'Editar lançamento' : sai ? 'Nova conta a pagar' : 'Nova conta a receber')}
+    <form id="fLanc" data-id="${id || ''}"><div class="grid">
+      <div><label>Tipo</label><select name="tipo"><option value="entrada" ${sai ? '' : 'selected'}>Entrada (a receber)</option><option value="saida" ${sai ? 'selected' : ''}>Saída (a pagar)</option></select></div>
+      <div><label>Valor (R$)</label><div class="money"><span>R$</span><input name="valor" required inputmode="decimal" value="${inMoeda(l.valor)}"></div></div>
+      <div class="full"><label>Descrição</label><input name="descricao" required maxlength="120" value="${esc(l.descricao)}" placeholder="${sai ? 'Ex.: Aluguel da loja' : 'Ex.: Venda para João (fiado)'}"></div>
+      <div><label>Categoria</label><input name="categoria" maxlength="40" list="dlCatFin" value="${esc(l.categoria || '')}"><datalist id="dlCatFin">${CATS_FIN.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+      <div><label>Vencimento</label><input name="vencimento" type="date" required value="${l.vencimento}"></div>
+      <div><label class="sw" style="margin-top:28px"><input type="checkbox" name="pago" ${l.pago_em ? 'checked' : ''}><span>Já foi ${sai ? 'pago' : 'recebido'}</span></label></div>
+      <div><label>Pago / recebido em</label><input name="pago_em" type="date" value="${l.pago_em || hoje()}"></div>
+      <div><label>Forma</label><select name="forma"><option value="">—</option>${Object.entries(FORMAS_FIN).map(([k, v]) => `<option value="${k}" ${l.forma === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      ${id ? '' : `<div><label>Repetir todo mês</label><select name="repetir">${[1, 2, 3, 4, 5, 6, 9, 12].map(n => `<option value="${n}">${n === 1 ? 'Não repetir' : n + ' meses'}</option>`).join('')}</select></div>`}
+      <div class="full"><label>Observação</label><input name="obs" maxlength="500" value="${esc(l.obs || '')}"></div>
+    </div>${l.pedido_id ? '<p class="hint">Lançado automaticamente por uma venda do site.</p>' : ''}
+    <div class="btn-row"><button class="btn pri" id="btnLanc">Salvar</button>${id ? `<button type="button" class="btn perigo" data-act="fin-excluir" data-id="${id}">Excluir</button>` : ''}<button type="button" class="btn" data-act="fechar">Cancelar</button></div></form>`);
+}
+async function salvarLanc(form) {
+  const id = form.dataset.id, f = new FormData(form);
+  const valor = Math.round(toNum(f.get('valor')) * 100) / 100;
+  if (!(valor > 0)) return toast('Informe um valor maior que zero.');
+  const row = { tipo: f.get('tipo'), descricao: String(f.get('descricao')).trim(), categoria: String(f.get('categoria') || '').trim() || null, valor,
+    vencimento: f.get('vencimento'), pago_em: f.get('pago') ? (f.get('pago_em') || hoje()) : null, forma: f.get('forma') || null, obs: String(f.get('obs') || '').trim() || null };
+  $('#btnLanc').disabled = true;
+  try {
+    if (id) await ok(db.from('fin_lancamentos').update(row).eq('id', id));
+    else {
+      const n = parseInt(f.get('repetir'), 10) || 1, [y, m, d] = row.vencimento.split('-').map(Number);
+      const rows = Array.from({ length: n }, (_, i) => {
+        const ult = new Date(y, m + i, 0).getDate(), venc = iso(new Date(y, m - 1 + i, Math.min(d, ult)));
+        return { ...row, empresa_id: EMP, vencimento: venc, pago_em: i === 0 ? row.pago_em : null, descricao: n > 1 ? `${row.descricao} (${i + 1}/${n})`.slice(0, 120) : row.descricao };
+      });
+      await ok(db.from('fin_lancamentos').insert(rows));
+    }
+    fecharModal(); toast('✓ Salvo'); telaFinanceiro();
+  } catch (e) { $('#btnLanc').disabled = false; erro(e); }
+}
+async function pagarLanc(id) {
+  await ok(db.from('fin_lancamentos').update({ pago_em: hoje() }).eq('id', id));
+  const l = FIN.lista.find(x => x.id === id); if (l) l.pago_em = hoje();
+  desenharFin(); toast('✓ Marcado como ' + (l && l.tipo === 'saida' ? 'pago' : 'recebido'));
+}
+async function excluirLanc(id) {
+  const l = FIN.lista.find(x => x.id === id); if (!l || !confirm(`Excluir "${l.descricao}" (${money(l.valor)})?`)) return;
+  await ok(db.from('fin_lancamentos').delete().eq('id', id)); fecharModal(); toast('Excluído.'); telaFinanceiro();
+}
+async function importarVendas() {
+  const n = await P.rpc('fin_importar_vendas', { p_empresa: EMP, p_de: FIN.mes + '-01', p_ate: fimMes(FIN.mes) });
+  toast(n ? `✓ ${n} venda(s) do site trazidas para o financeiro.` : 'Nenhuma venda paga nova neste mês.', 4000); telaFinanceiro();
+}
+
 /* ---- SITE (configuração) ---- */
 async function telaSite() {
   const c = CFG || {};
@@ -472,17 +655,20 @@ async function telaSite() {
     <div class="card"><h2>⚙️ ${CFG ? 'Configurações do site' : 'Criar o site da empresa'}</h2>
     <form id="fSite"><div class="grid">
       <div><label>Endereço (identificador)</label><input name="slug" required pattern="[a-z0-9][a-z0-9\\-]{1,39}" maxlength="40" value="${v('slug', slugify(CTX.empresa.empresa_nome))}"><p class="hint">Letras minúsculas, números e hífen. Fica: …/site/?l=<b>identificador</b></p></div>
-      <div><label>Domínio próprio (opcional)</label><input name="dominio" maxlength="100" placeholder="lojadamary.com.br" value="${v('dominio', '')}"><p class="hint">Sem www e sem https. O domínio precisa estar apontado para o site.</p></div>
+      <div><label>Domínio próprio (opcional)${pode('dominio') ? '' : ' 🔒'}</label><input name="dominio" maxlength="100" placeholder="lojadamary.com.br" value="${v('dominio', '')}" ${pode('dominio') ? '' : 'readonly title="Disponível no plano Empresarial"'}><p class="hint">${pode('dominio') ? 'Sem www e sem https. O domínio precisa estar apontado para o site.' : 'Endereço próprio (ex.: suaempresa.com.br) faz parte do plano <b>Empresarial</b>.'}</p></div>
       <div><label>Nome no site</label><input name="nome" maxlength="80" value="${v('nome', CTX.empresa.empresa_nome)}"></div>
       <div><label>Cidade</label><input name="cidade" maxlength="80" value="${v('cidade', 'Manaus · AM')}"></div>
       <div><label>WhatsApp comercial</label><input name="whatsapp" inputmode="tel" value="${esc(foneBR(c.whatsapp || ''))}" placeholder="(92) 99999-9999"></div>
       <div class="full"><label>Frase de destaque</label><input name="frase" maxlength="160" value="${v('frase', 'Acabamentos, serviços e obras reais. Tudo em um só lugar.')}"></div>
+      ${pode('vendas_online') ? '' : `<div class="full aviso">No plano <b>${esc(PLANO.nome)}</b> o cliente pede cada produto pelo <b>WhatsApp</b> (botão "Pedir pelo WhatsApp"). Carrinho, Pix e reserva de estoque fazem parte do plano Profissional. <a href="#" data-act="plano-zap">Quero mudar de plano</a></div>`}
+      <div class="full sem-plano" ${pode('vendas_online') ? '' : 'hidden'}><div class="grid">
       <div><label>Chave Pix</label><input name="pix_chave" maxlength="77" value="${v('pix_chave', pixOrc.chave)}"><p class="hint">Sem chave, o site só oferece cartão (link enviado pelo WhatsApp).</p></div>
       <div><label>Nome do recebedor Pix</label><input name="pix_nome" maxlength="25" value="${v('pix_nome', pixOrc.nome)}"></div>
       <div><label>Cidade do recebedor Pix</label><input name="pix_cidade" maxlength="15" value="${v('pix_cidade', pixOrc.cidade || 'MANAUS')}"></div>
       <div><label>Desconto no Pix (%)</label><input name="pix_desconto" inputmode="decimal" value="${inNum(c.pix_desconto ?? 0)}"></div>
       <div><label>Parcelas no cartão</label><input name="parcelas" type="number" min="1" max="12" value="${c.parcelas ?? 3}"></div>
       <div><label>Reserva do pedido (minutos)</label><input name="reserva_min" type="number" min="5" max="1440" value="${c.reserva_min ?? 15}"><p class="hint">Pedido não pago nesse prazo expira e libera o estoque.</p></div>
+      </div></div>
       <div class="full"><label class="sw"><input type="checkbox" name="publicado" ${c.publicado ? 'checked' : ''}><span>Site no ar (visível para clientes)</span></label></div>
     </div><div class="btn-row"><button class="btn pri" id="btnSite">${CFG ? 'Salvar' : 'Criar site'}</button></div></form></div>
     ${CFG ? cardAparencia() + '</div>' + cardPrevia() + '</div>' : ''}`;
@@ -557,7 +743,7 @@ function cardAparencia(t = CFG.tema || {}) {
         ${extra}
       </div></div>`;
   return `<div class="card"><h2>🎨 Aparência do site <a class="btn sm dir" href="${esc(linkSite())}" target="_blank" rel="noopener">Ver no site</a></h2>
-    <p class="sub">Escolha as imagens de fundo do topo e do rodapé (até 6 em cada; com mais de uma, elas se alternam devagar). Use fotos largas e de boa qualidade das suas obras.</p>
+    <p class="sub">${pode('banners') ? 'Escolha as imagens de fundo do topo e do rodapé (até 6 em cada; com mais de uma, elas se alternam devagar).' : `Escolha a imagem de fundo do topo e do rodapé. No plano ${esc(PLANO.nome)} é 1 imagem em cada; banners que se alternam (até 6) fazem parte do plano Profissional.`} Use fotos largas e de boa qualidade.</p>
     ${bloco('topo', 'Topo (primeira coisa que o cliente vê)', `<div><label>Título grande</label><input maxlength="80" data-tema-txt="topo.titulo" value="${esc(TEMA.topo.titulo)}" placeholder="Do material à instalação."><p class="hint">A frase menor embaixo é a "Frase de destaque" acima.</p></div>`)}
     <hr style="border:none;border-top:1px solid var(--line);margin:16px 0">
     <div class="tema-bloco"><h3 style="margin:0 0 6px;color:var(--navy);font-size:15px">Topo: tamanho, movimento e o que aparece</h3>
@@ -591,6 +777,7 @@ function cardAparencia(t = CFG.tema || {}) {
     </div>
     <div class="btn-row"><button class="btn pri" data-act="tema-salvar">Salvar aparência</button><button class="btn" data-act="tema-limpar">Voltar ao padrão</button></div></div>`;
 }
+const maxImgs = () => pode('banners') ? 6 : 1;
 function desenharTema() {
   agendarPrevia();
   ['topo', 'rodape'].forEach(k => {
@@ -599,12 +786,12 @@ function desenharTema() {
     box.innerHTML = l.map((u, i) => `<div class="f" style="background-image:url('${esc(u)}')">${i === 0 ? '<span class="selo capa">1ª</span>' : ''}
         <button type="button" data-act="tema-del" data-k="${k}" data-i="${i}" aria-label="Remover">×</button>
         ${l.length > 1 ? `<div class="ord">${i > 0 ? `<button type="button" data-act="tema-esq" data-k="${k}" data-i="${i}" aria-label="Mover para a esquerda">◀</button>` : ''}${i < l.length - 1 ? `<button type="button" data-act="tema-dir" data-k="${k}" data-i="${i}" aria-label="Mover para a direita">▶</button>` : ''}</div>` : ''}</div>`).join('')
-      + (l.length < 6 ? `<label class="add"><b>＋</b>Adicionar imagem<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-tema-up="${k}"></label>` : '')
+      + (l.length < maxImgs() ? `<label class="add"><b>＋</b>Adicionar imagem<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-tema-up="${k}"></label>` : '')
       + (!l.length ? '<p class="hint" style="align-self:center;margin:0">Sem imagem: fica o fundo escuro padrão.</p>' : '');
   });
 }
 async function enviarTema(k, files) {
-  const lista = [...files].slice(0, 6 - TEMA[k].imagens.length); if (!lista.length) return;
+  const lista = [...files].slice(0, maxImgs() - TEMA[k].imagens.length); if (!lista.length) return toast(pode('banners') ? 'Máximo de 6 imagens.' : 'Seu plano permite 1 imagem. Remova a atual para trocar.');
   for (const f of lista) {
     try {
       toast('Enviando imagem…', 10000);
@@ -707,10 +894,21 @@ document.addEventListener('click', async e => {
     switch (b.dataset.act) {
       case 'fechar': return fecharModal();
       case 'aba': e.preventDefault(); UI.aba = b.dataset.aba; return render();
-      case 'prod-novo': return formProduto(null);
+      case 'prod-novo': if (PLANO.max_produtos != null && PRODUTOS.length >= PLANO.max_produtos) return limiteProdutos();
+        return formProduto(null);
+      case 'plano-zap': return abrirWhats(String((P.cfg && P.cfg.whatsappPlanos) || '').replace(/\D/g, ''), `Olá! Sou da ${CTX.empresa.empresa_nome} (plano ${PLANO.nome}) e quero mudar de plano.`);
+      case 'rel-periodo': REL.periodo = b.dataset.p; return telaRelatorios();
+      case 'fin-mes': FIN.mes = addMes(FIN.mes, +b.dataset.d); return telaFinanceiro();
+      case 'fin-filtro': FIN.filtro = b.dataset.f; return desenharFin();
+      case 'fin-novo': return formLanc(null, b.dataset.tipo);
+      case 'fin-editar': return formLanc(id);
+      case 'fin-pagar': return await pagarLanc(id);
+      case 'fin-excluir': return await excluirLanc(id);
+      case 'fin-importar': b.disabled = true; return await importarVendas();
       case 'prod-editar': return formProduto(id);
       case 'prod-excluir': return await excluirProduto(id);
-      case 'prod-exemplos': b.disabled = true; return await usarExemplos();
+      case 'prod-exemplos': if (PLANO.max_produtos != null && PRODUTOS.length + EXEMPLOS.length > PLANO.max_produtos) return limiteProdutos();
+        b.disabled = true; return await usarExemplos();
       case 'foto-del': edFotos.splice(i, 1); return desenharFotos();
       case 'foto-esq': [edFotos[i - 1], edFotos[i]] = [edFotos[i], edFotos[i - 1]]; return desenharFotos();
       case 'foto-dir': [edFotos[i + 1], edFotos[i]] = [edFotos[i], edFotos[i + 1]]; return desenharFotos();
@@ -769,6 +967,7 @@ document.addEventListener('input', e => {
   if (e.target.dataset.temaTempo !== undefined) { TEMA.topo.tempo = +e.target.value; $('#tempo-topo').textContent = e.target.value + 's'; return; }
   if (e.target.dataset.temaCor) { const k = e.target.dataset.temaCor; TEMA.cores[k] = e.target.value; $('#cor-' + k).textContent = e.target.value; return; }
   if (e.target.dataset.temaTxt) { const [k, c] = e.target.dataset.temaTxt.split('.'); TEMA[k][c] = e.target.value; return; }
+  if (e.target.id === 'relDe' || e.target.id === 'relAte') { REL[e.target.id === 'relDe' ? 'de' : 'ate'] = e.target.value; clearTimeout(REL.t); REL.t = setTimeout(() => { if (REL.de && REL.ate) telaRelatorios(); }, 700); return; }
   if (e.target.id === 'busca') { UI.busca = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#busca'); n.focus(); n.setSelectionRange(pos, pos); }
 });
 document.addEventListener('submit', e => {
@@ -777,6 +976,7 @@ document.addEventListener('submit', e => {
   if (f.id === 'fProd') return salvarProduto(f);
   if (f.id === 'fObra') return salvarObra(f);
   if (f.id === 'fSite') return salvarSite(f);
+  if (f.id === 'fLanc') return salvarLanc(f);
 });
 
 /* ---------------- início ---------------- */

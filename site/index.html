@@ -204,7 +204,10 @@ const nomeAba = t => abaPersonalizada(t) || t;
 const txt = (k, padrao) => { const v = String((((L && L.tema && L.tema.textos) || {})[k]) ?? '').trim(); return v || padrao; };
 // Abas que o dono escondeu (⚙️ Site → 🎨 Aparência → Nomes das abas → Mostrar no site).
 const ABA_OCULTA = { 'Obras': 'obras', 'Onde trabalhamos': 'onde', 'Meus pedidos': 'meuspedidos' };
-const abaVisivel = t => !(((L && L.tema && L.tema.ocultar) || {})[ABA_OCULTA[t]]);
+// Plano da loja (vem do banco). Essencial: sem carrinho/Pix; cada produto é pedido pelo WhatsApp.
+const vendas = () => !(L && L.recursos && L.recursos.vendas_online === false);
+const banners = () => !(L && L.recursos && L.recursos.banners === false);
+const abaVisivel = t => !(t === 'Meus pedidos' && !vendas()) && !(((L && L.tema && L.tema.ocultar) || {})[ABA_OCULTA[t]]);
 function lerServicos(t) {
   const sv = (t && t.servicos) || {};
   SERVICOS = Array.isArray(sv.lista) ? sv.lista.map(x => String(x || '').trim()).filter(Boolean).slice(0, 20) : SERVICOS_PADRAO;
@@ -246,6 +249,7 @@ async function carregar(primeira) {
   if (!data) { foraDoAr('Esta loja não está disponível no momento.'); return; }
   const antes = new Map(PRODUTOS.map(p => [p.id, p.price + '|' + p.disponivel]));
   L = data.loja; versao = L.versao; aplicarRascunho();
+  if (!vendas() && Object.keys(cart).length) { cart = {}; gravar(KCART, cart); }
   PRODUTOS = data.produtos.map(p => ({ ...p, price: Number(p.preco), disponivel: Number(p.disponivel), photos: (p.fotos || []).filter(safePhoto) }));
   OBRAS = data.obras.map(o => { const midia = [...(o.fotos || []), ...(o.videos || [])].filter(safePhoto);
     return { ...o, midia, photos: midia.filter(u => !isVideo(u)), videos: midia.filter(isVideo) }; });
@@ -316,8 +320,8 @@ function aplicarTema(t) {
   const hd = document.querySelector('header');
   if (['baixa', 'media', 'alta', 'tela'].includes(topo.altura)) hd.dataset.altura = topo.altura; else delete hd.dataset.altura;
   const mov = ['parado', 'zoom'].includes(topo.movimento) ? topo.movimento : 'troca';
-  fundo(hd, mov === 'parado' ? (topo.imagens || []).slice(0, 1) : topo.imagens, topo.escurecer ?? 45, hex(cores.topo_fundo) ? cores.topo_fundo : '#000', mov === 'zoom');
-  fundo(document.querySelector('footer'), rod.imagens, rod.escurecer ?? 55);
+  fundo(hd, mov === 'parado' || !banners() ? (topo.imagens || []).slice(0, 1) : topo.imagens, topo.escurecer ?? 45, hex(cores.topo_fundo) ? cores.topo_fundo : '#000', mov === 'zoom');
+  fundo(document.querySelector('footer'), banners() ? rod.imagens : (rod.imagens || []).slice(0, 1), rod.escurecer ?? 55);
   temaTimers.forEach(clearInterval);
   const girar = b => { if (!b || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const is = [...b.querySelectorAll('i')]; if (is.length < 2) return;
@@ -374,7 +378,7 @@ function media(p, i, lista = p.photos, mini = false) {
 }
 function gallery(p, act, auto = true, lista = p.photos) {
   const n = lista.length || 1;
-  const sem = p.disponivel !== undefined && p.disponivel <= 0;
+  const sem = vendas() && p.disponivel !== undefined && p.disponivel <= 0;
   return `<div class="gallery" ${auto && n > 1 ? 'data-auto="1"' : ''} ${act}>${Array.from({ length: n }, (_, i) => `<div class="slide ${i === 0 ? 'on' : ''}">${media(p, i, lista)}</div>`).join('')}
     ${n > 1 && auto ? `<div class="dots">${Array.from({ length: n }, (_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>` : ''}
     ${sem ? '<span class="tag out">ESGOTADO</span>' : ''}${auto && p.videos && p.videos.length ? '<span class="tag">▶ VÍDEO</span>' : ''}</div>`;
@@ -398,6 +402,7 @@ setInterval(() => {
 /* ---------------- telas ---------------- */
 function tab(t) { page = t; cat = 'Todos'; $('search').value = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 function stepper(p) {
+  if (!vendas()) return L.whatsapp ? `<button class="zap" data-act="zap-prod" data-id="${p.id}">${esc(txt('botao_whatsapp', 'Pedir pelo WhatsApp'))}</button>` : '';
   const q = cart[p.id] || 0;
   return q ? `<div class="step"><button data-act="menos" data-id="${p.id}" aria-label="Diminuir">−</button><span>${fmtQ(q)} ${esc(p.unidade)}</span><button data-act="mais" data-id="${p.id}" ${q + 1 > p.disponivel ? 'disabled' : ''} aria-label="Aumentar">+</button></div>`
     : `<button class="primary" data-act="mais" data-id="${p.id}" ${p.disponivel < 1 ? 'disabled' : ''}>${p.disponivel < 1 ? 'ESGOTADO' : '+ ADICIONAR'}</button>`;
@@ -411,14 +416,14 @@ function change(id, delta) {
   if ($('detail').open && detailId === id) refreshDetail();
   if ($('modal').open && $('modal').dataset.mode === 'cart') drawCart();
 }
-const disponivelTxt = p => p.disponivel > 0 ? `${fmtQ(p.disponivel)} ${esc(p.unidade)} disponíveis` : 'Sem estoque no momento';
+const disponivelTxt = p => !vendas() ? '' : p.disponivel > 0 ? `${fmtQ(p.disponivel)} ${esc(p.unidade)} disponíveis` : 'Sem estoque no momento';
 const parcelasTxt = v => L.parcelas > 1 ? `Até ${L.parcelas}x de ${money(v / L.parcelas)}` : '';
 
 function render() {
   if (!L) return;
   if (page === 'Serviços' && !SERVICOS.length) page = 'Materiais';
   const tabs = ['Materiais', ...(SERVICOS.length ? ['Serviços'] : []), 'Obras', 'Onde trabalhamos', 'Meus pedidos'].filter(abaVisivel);
-  if (page !== 'Meus pedidos' && !tabs.includes(page)) page = 'Materiais';
+  if (!tabs.includes(page) && !(page === 'Meus pedidos' && vendas())) page = 'Materiais';
   $('tabs').innerHTML = tabs.map(t => `<button class="${page === t ? 'active' : ''}" data-tab="${t}">${esc(nomeAba(t))}</button>`).join('');
   const cats = page === 'Materiais' ? ['Todos', ...new Set(PRODUTOS.map(p => p.categoria))]
     : page === 'Obras' ? ['Todos', ...new Set(OBRAS.map(o => o.tipo))] : [];
@@ -484,7 +489,7 @@ function openProduct(id) {
     ${p.cuidados ? `<h3>Modo de uso / Cuidados</h3><p>${esc(p.cuidados)}</p>` : ''}
     ${/m²|m2/i.test(p.unidade) ? `<div class="panel"><h3>Calcular material</h3><label class="field">Área (m²)<input id="area" type="number" min="0.01" step="0.01" value="20"></label>
       <label class="field">Sobra (%)<input id="waste" type="number" min="0" max="30" value="10"></label><p id="calcresult"></p>
-      <button data-act="add-area">Adicionar metragem estimada</button><p class="muted">Confira o fechamento por caixa e as condições do ambiente.</p></div>` : ''}
+      <button data-act="add-area">${vendas() ? 'Adicionar metragem estimada' : 'Pedir essa metragem pelo WhatsApp'}</button><p class="muted">Confira o fechamento por caixa e as condições do ambiente.</p></div>` : ''}
     ${SERVICOS.length ? `<button class="primary full" data-act="quote" data-tipo="${esc(ROTULO)}" data-prod="${p.id}">Solicitar material + ${esc(rl())}</button>` : ''}
     ${abaVisivel('Obras') ? `<h3>${esc(nomeAba('Obras'))} com este produto</h3>` : ''}${!abaVisivel('Obras') ? '' : ob.map(o => `<button class="full" data-act="obra" data-id="${o.id}">${esc(o.titulo)}</button>`).join('') || '<p class="muted">Nada vinculado ainda.</p>'}
     </div></div>`;
@@ -498,6 +503,12 @@ function refreshDetail() {
   $('detprice').innerHTML = `<div class="price">${money(p.price)} / ${esc(p.unidade)}</div><p class="muted">${[parcelasTxt(p.price), disponivelTxt(p)].filter(Boolean).join(' · ')}</p>`;
   $('detailstep').innerHTML = stepper(p);
   if ($('area')) calc();
+}
+function pedirZap(id, qtd) {
+  const p = product(id); if (!p || !L.whatsapp) return;
+  const msg = `Olá! Vim pelo site e quero pedir:\n*${p.nome}*\n${money(p.price)} / ${p.unidade}` + (qtd ? `\nQuantidade: ${fmtQ(qtd)} ${p.unidade}` : '')
+    + `\n${location.href.split('#')[0]}#p=${p.id}`;
+  window.open(zapLink(msg), '_blank', 'noopener');
 }
 function calc() {
   const a = Math.max(0, Number($('area').value) || 0), w = Math.min(30, Math.max(0, Number($('waste').value) || 0));
@@ -663,7 +674,8 @@ document.addEventListener('click', e => {
     case 'fechar': return closeModal();
     case 'cart': return openCart();
     case 'identify': return identify(b.dataset.m);
-    case 'add-area': return change(detailId, calc());
+    case 'add-area': return vendas() ? change(detailId, calc()) : pedirZap(detailId, calc());
+    case 'zap-prod': return pedirZap(id);
     case 'copiar': return copyText(b.dataset.txt);
     case 'copiar-link': return copyText(location.href.split('#')[0] + '#p=' + id);
     case 'quote': $('detail').open && $('detail').close(); return quote(b.dataset.tipo, b.dataset.obra || '', b.dataset.prod || '');

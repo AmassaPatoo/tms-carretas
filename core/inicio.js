@@ -234,9 +234,14 @@
   /* ---------------- equipe ---------------- */
   async function abaEquipe() {
     cont().innerHTML = '<div class="vazio">Carregando equipe…</div>';
-    const membros = await P.rpc('core_membros_da_empresa', { p_empresa: st.empresa.id }) || [];
-    cont().innerHTML = `<div class="titulo"><div><h2>Equipe</h2><p>Quem pode entrar nos sistemas da ${esc(st.empresa.nome)}.</p></div></div>
-      <div class="card" style="margin-bottom:14px">
+    const [membros, plano] = await Promise.all([P.rpc('core_membros_da_empresa', { p_empresa: st.empresa.id }).then(d => d || []),
+      P.rpc('core_meu_plano', { p_empresa: st.empresa.id }).catch(() => null)]);
+    // Limite de pessoas do plano (Essencial 1, Profissional 3, Empresarial sem limite). Sem a migração 017: sem limite.
+    const max = plano && plano.max_equipe != null ? Number(plano.max_equipe) : null, cheio = max != null && membros.length >= max;
+    cont().innerHTML = `<div class="titulo"><div><h2>Equipe</h2><p>Quem pode entrar nos sistemas da ${esc(st.empresa.nome)}.${max != null ? ` <b>${membros.length} de ${max}</b> pessoa(s) no plano ${esc(plano.nome)}.` : ''}</p></div></div>
+      ${cheio ? `<div class="card" style="margin-bottom:14px;background:#fff6ea;border:1px solid #f3d2ad">O plano <b>${esc(plano.nome)}</b> permite ${max} pessoa(s) no painel e a equipe já está completa.
+        Para adicionar mais gente, remova alguém ou mude de plano (gestão de funcionários sem limite faz parte do plano <b>Empresarial</b>).</div>` : ''}
+      <div class="card" style="margin-bottom:14px" ${cheio ? 'hidden' : ''}>
         <form id="fMembro" class="form-grid">
           <label>E-mail da pessoa<input name="email" type="email" required placeholder="pessoa@email.com"></label>
           <label>Papel<select name="papel"><option value="usuario">Usuário</option><option value="gerente">Gerente</option><option value="dono">Dono</option></select></label>
