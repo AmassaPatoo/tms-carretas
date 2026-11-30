@@ -14,9 +14,8 @@
   const st = { user: null, config: null, empresas: [], catalogo: [], mods: [], resumo: {}, membros: {}, ass: {} };
 
   /* ---------------- assinaturas ---------------- */
-  // Planos sugeridos (o valor pode ser mudado em cada empresa).
-  // Essencial/Profissional/Empresarial travam recursos (migração 017). Outros nomes = tudo liberado.
-  const PLANOS = [['Essencial', 59.90], ['Profissional', 89.90], ['Empresarial', 149.90], ['Lançamento', 79.90], ['Cortesia', 0]];
+  // Planos e promoções: dev/planos.js (tabela dev_planos, migração 018).
+  const DP = window.DevPlanos;
   const AVISO_DIAS = 7; // a partir de quantos dias antes do vencimento fica amarelo
   const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const dataBR = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—';
@@ -77,6 +76,7 @@
       P.rpc('dev_resumo')
     ]);
     st.ass = Object.fromEntries((ok(await db.from('dev_empresa_opcoes').select('*')) || []).map(a => [a.empresa_id, a]));
+    await DP.carregar(db);
     st.config = config; st.empresas = emps || []; st.catalogo = cat || []; st.mods = mods || [];
     st.resumo = Object.fromEntries((resumo || []).map(r => [r.empresa_id, r]));
     const membros = await Promise.all(st.empresas.map(e => P.rpc('core_membros_da_empresa', { p_empresa: e.id }).catch(() => [])));
@@ -98,6 +98,7 @@
         </form>
         <p class="sub" style="margin-top:8px;font-size:12.5px">Aparece na tela de entrada e no topo da plataforma.</p>
       </div>
+      ${cardPlanos()}
       ${resumoAssinaturas()}
       <div class="dev-sec"><h2>🏢 Empresas (${st.empresas.length})</h2><button class="btn sm auto pri" data-act="nova-emp">+ Nova empresa</button></div>
       ${st.empresas.map(cardEmpresa).join('') || '<div class="card vazio">Nenhuma empresa ainda. Crie a primeira.</div>'}`;
@@ -106,7 +107,7 @@
   function resumoAssinaturas() {
     const lista = st.empresas.filter(e => e.ativo !== false).map(e => ({ e, a: st.ass[e.id] || {}, s: situacao(st.ass[e.id]) }));
     const venc = lista.filter(x => x.s.cls === 'venc'), aviso = lista.filter(x => x.s.cls === 'aviso'), emdia = lista.filter(x => x.s.cls === 'ok'), sem = lista.filter(x => x.s.cls === 'sem');
-    const mrr = [...emdia, ...aviso].reduce((t, x) => t + (Number(x.a.valor) || 0), 0);
+    const mrr = [...emdia, ...aviso].reduce((t, x) => t + (DP.valorDe(x.a) || 0), 0);
     const nomes = l => l.sort((x, y) => (x.s.d ?? 0) - (y.s.d ?? 0)).map(x => `<a href="#emp-${x.e.id}" class="ass-nome ${x.s.cls}">${esc(x.e.nome)} <small>${esc(x.s.curto)}</small></a>`).join('');
     return `<div class="card">
       <div class="dev-sec" style="margin-top:0"><h2>💳 Assinaturas</h2></div>
@@ -121,12 +122,92 @@
     </div>`;
   }
 
+  /* ---------------- planos e promoções ---------------- */
+  function precoCliente(a) {
+    const v = DP.valorDe(a);
+    return DP.promoClienteAtiva(a) && v !== Number(a.valor)
+      ? `<s>${dinheiro(a.valor)}</s> <b class="pl-promo-txt">${dinheiro(v)}</b> <span class="ass-selo aviso">promoção${a.promo_ate ? ' até ' + dataBR(a.promo_ate) : ''}</span>`
+      : dinheiro(v);
+  }
+  function cardPlanos() {
+    const comPromo = st.empresas.filter(e => DP.promoClienteAtiva(st.ass[e.id]));
+    const usando = nome => st.empresas.filter(e => (st.ass[e.id] || {}).plano === nome).length;
+    return `<div class="card">
+      <div class="dev-sec" style="margin-top:0"><h2>📦 Planos e promoções</h2></div>
+      ${DP.daTabela ? '' : '<p class="aviso-dev">Rode a migração <b>018_planos_editaveis.sql</b> no Supabase para poder editar os planos. Até lá valem os valores padrão.</p>'}
+      <div class="pl-mini">${DP.lista.map(p => {
+        const promo = DP.promoValendo(p), lim = (n, r) => n == null ? 'sem limite de ' + r : n + ' ' + r;
+        return `<div class="pl-m${promo ? ' promo' : ''}">
+          <div class="pl-m-cab"><b>${esc(p.nome)}</b>${promo ? `<span class="ass-selo aviso">🏷️ ${esc(p.promo_nome || 'Promoção')}</span>` : ''}</div>
+          <div class="pl-m-preco">${promo ? `<s>${dinheiro(p.valor)}</s> ${dinheiro(p.promo_valor)}` : dinheiro(p.valor)}<small>/mês</small></div>
+          <small>Implantação ${promo && p.promo_implantacao != null ? `<s>${dinheiro(p.implantacao)}</s> <b>${dinheiro(p.promo_implantacao)}</b>` : dinheiro(p.implantacao)}</small>
+          ${promo ? `<small class="pl-m-promo">${p.promo_meses ? `por ${p.promo_meses} ${p.promo_meses === 1 ? 'mês' : 'meses'}` : 'enquanto durar a assinatura'}${p.promo_ate ? ` · para quem entrar até ${dataBR(p.promo_ate)}` : ''}</small>` : ''}
+          <small>${lim(p.max_produtos, 'produtos')} · ${lim(p.max_equipe, 'pessoas')}</small>
+          <small>${usando(p.nome)} cliente(s) neste plano</small>
+          <button class="btn sm auto" data-act="plano-editar" data-cod="${esc(p.codigo)}" ${DP.daTabela ? '' : 'disabled'}>Editar plano e promoção</button>
+        </div>`; }).join('')}</div>
+      <div class="pl-clientes"><b>Promoções só de um cliente</b>
+        ${comPromo.length ? comPromo.map(e => { const a = st.ass[e.id]; return `<a class="ass-nome aviso" href="assinatura.html?empresa=${encodeURIComponent(e.id)}">${esc(e.nome)} <small>${dinheiro(a.promo_valor)}/mês${a.promo_ate ? ' até ' + dataBR(a.promo_ate) : ''}${a.promo_obs ? ' · ' + esc(a.promo_obs) : ''}</small></a>`; }).join('')
+          : '<span class="sub" style="font-size:12.5px">Nenhuma agora. Para dar desconto a um cliente: abra a assinatura dele → "Promoção só deste cliente".</span>'}
+      </div>
+    </div>`;
+  }
+  function formPlano(cod) {
+    const p = DP.lista.find(x => x.codigo === cod); if (!p) return;
+    const v = n => n == null ? '' : Number(n).toFixed(2).replace('.', ',');
+    modal(`<h3>Plano ${esc(p.nome)}</h3>
+      <form id="fPlano" class="form-grid pl-form" data-cod="${esc(cod)}">
+        <label>Nome do plano<input name="nome" required maxlength="40" value="${esc(p.nome)}"></label>
+        <label>Subtítulo<input name="titulo" maxlength="60" value="${esc(p.titulo || '')}" placeholder="Presença digital"></label>
+        <label class="full">Para quem é<input name="descricao" maxlength="300" value="${esc(p.descricao || '')}"></label>
+        <label>Mensalidade (R$)<input name="valor" inputmode="decimal" required value="${v(p.valor)}"></label>
+        <label>Implantação (R$)<input name="implantacao" inputmode="decimal" required value="${v(p.implantacao)}"></label>
+        <label>Máximo de produtos<input name="max_produtos" type="number" min="1" value="${p.max_produtos ?? ''}" placeholder="vazio = sem limite"></label>
+        <label>Máximo de pessoas no painel<input name="max_equipe" type="number" min="1" value="${p.max_equipe ?? ''}" placeholder="vazio = sem limite"></label>
+        <div class="full pl-recs"><span>O que este plano libera no sistema</span>${DP.RECURSOS.map(([k, r]) => `<label><input type="checkbox" name="${k}" ${p[k] ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</div>
+        <label class="full">Benefícios (um por linha · aparece com ✓)<textarea name="itens" rows="6">${esc((p.itens || []).join('\n'))}</textarea></label>
+        <label class="full">Não inclui (um por linha · aparece com ✕)<textarea name="fora" rows="3">${esc((p.fora || []).join('\n'))}</textarea></label>
+        <fieldset class="full pl-promo-box"><legend><label><input type="checkbox" name="promo_ativa" ${p.promo_ativa ? 'checked' : ''}> 🏷️ Promoção para novos clientes</label></legend>
+          <div class="form-grid">
+            <label>Nome da promoção<input name="promo_nome" maxlength="60" value="${esc(p.promo_nome || '')}" placeholder="Black Friday"></label>
+            <label>Mensalidade promocional (R$)<input name="promo_valor" inputmode="decimal" value="${v(p.promo_valor)}"></label>
+            <label>Implantação promocional (R$)<input name="promo_implantacao" inputmode="decimal" value="${v(p.promo_implantacao)}" placeholder="vazio = preço normal"></label>
+            <label>Por quantos meses<input name="promo_meses" type="number" min="1" max="120" value="${p.promo_meses ?? ''}" placeholder="vazio = sempre"></label>
+            <label>Vale para quem entrar até<input name="promo_ate" type="date" value="${esc(p.promo_ate || '')}"></label>
+          </div>
+          <p class="sub" style="font-size:12px;margin:6px 0 0">Ao escolher este plano no cadastro de um cliente novo, a promoção já vem preenchida em "Promoção só deste cliente" (dá para mudar ali). Quem já é cliente não muda.</p>
+        </fieldset>
+        <div class="acoes full"><button type="button" class="btn" data-fechar>Cancelar</button><button class="btn pri" style="width:auto">Salvar plano</button></div>
+      </form>`);
+  }
+  const lerDin = s => { s = String(s || '').trim().replace(/[R$\s]/g, ''); if (!s) return null; if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
+  async function salvarPlano(form, btn) {
+    const f = new FormData(form), cod = form.dataset.cod, antigo = DP.lista.find(x => x.codigo === cod);
+    const linhas = k => String(f.get(k) || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 30);
+    const int = k => { const n = parseInt(f.get(k), 10); return Number.isFinite(n) && n > 0 ? n : null; };
+    const row = { nome: String(f.get('nome')).trim(), titulo: String(f.get('titulo') || '').trim() || null, descricao: String(f.get('descricao') || '').trim() || null,
+      valor: lerDin(f.get('valor')), implantacao: lerDin(f.get('implantacao')) ?? 0, max_produtos: int('max_produtos'), max_equipe: int('max_equipe'),
+      itens: linhas('itens'), fora: linhas('fora'), promo_ativa: !!f.get('promo_ativa'), promo_nome: String(f.get('promo_nome') || '').trim() || null,
+      promo_valor: lerDin(f.get('promo_valor')), promo_implantacao: lerDin(f.get('promo_implantacao')), promo_meses: int('promo_meses'), promo_ate: f.get('promo_ate') || null };
+    DP.RECURSOS.forEach(([k]) => { row[k] = !!f.get(k); });
+    if ([row.valor, row.implantacao, row.promo_valor, row.promo_implantacao].some(Number.isNaN) || row.valor == null) return toast('Confira os valores. Ex.: 59,90');
+    if (row.promo_ativa && row.promo_valor == null) return toast('Informe a mensalidade promocional (ou desligue a promoção).');
+    const nomeUsado = DP.lista.find(x => x.codigo !== cod && x.nome.trim().toLowerCase() === row.nome.toLowerCase()) || ['lançamento', 'cortesia'].includes(row.nome.toLowerCase());
+    if (nomeUsado) return toast('Já existe um plano com esse nome.');
+    await ocupado(btn, async () => {
+      ok(await db.from('dev_planos').update(row).eq('codigo', cod));
+      // renomeou: os clientes desse plano passam a usar o nome novo
+      if (antigo && antigo.nome !== row.nome) ok(await db.from('dev_empresa_opcoes').update({ plano: row.nome }).eq('plano', antigo.nome));
+      fecharModal(); toast('Plano salvo. Já vale para os clientes dele.'); await carregar();
+    });
+  }
+
   function blocoAssinatura(e) {
     const a = st.ass[e.id] || {}, s = situacao(a);
     const inicio = a.inicio || String(e.criado_em || '').slice(0, 10);
     return `<div class="dev-bloco"><h3>Assinatura <span class="ass-selo ${s.cls}">${esc(s.txt)}</span></h3>
       <div class="dev-nums">
-        <span><b>${esc(a.plano || 'Sem plano')}</b>${a.valor != null ? ' · ' + dinheiro(a.valor) + '/mês' : ''}</span>
+        <span><b>${esc(a.plano || 'Sem plano')}</b>${a.valor != null ? ' · ' + precoCliente(a) + '/mês' : ''}</span>
         ${inicio ? `<span>Cliente desde <b>${dataBR(inicio)}</b> · ${esc(tempoDesde(inicio))}</span>` : ''}
         <span>Pago até <b>${dataBR(a.vencimento)}</b></span>
       </div>
@@ -182,6 +263,7 @@
 
   /* ---------------- ações ---------------- */
   document.addEventListener('submit', async ev => {
+    if (ev.target.id === 'fPlano') { ev.preventDefault(); try { await salvarPlano(ev.target, ev.submitter); } catch (e) { erro(e); } return; }
     if (ev.target.id !== 'fPlat') return;
     ev.preventDefault();
     const nome = dados(ev.target).nome.trim(); if (!nome) return;
@@ -197,6 +279,7 @@
     try {
       switch (b.dataset.act) {
         case 'nova-emp': return formEmpresa();
+        case 'plano-editar': return formPlano(b.dataset.cod);
         case 'editar': return formEmpresa(emp);
         case 'pessoa': return formPessoa(emp);
         case 'entrar': P.definirEmpresa(emp.id); location.href = P.raiz + 'index.html'; return;

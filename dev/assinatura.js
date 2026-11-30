@@ -16,35 +16,21 @@
   const P = window.Plataforma, db = P.db, esc = P.esc;
   const $ = s => document.querySelector(s);
   const EMP = new URLSearchParams(location.search).get('empresa');
-  // Essencial/Profissional/Empresarial travam recursos (migração 017). Outros nomes = tudo liberado.
-  const PLANOS = [['Essencial', 59.90], ['Profissional', 89.90], ['Empresarial', 149.90], ['Lançamento', 79.90], ['Cortesia', 0]];
-  // O que cada plano libera no sistema (o banco obedece a isso: migração 017_planos.sql).
-  const BENEFICIOS = {
-    Essencial: { titulo: 'Presença digital', implantacao: 149.90, para: 'Pequenos comerciantes que querem começar a vender pela internet.', itens: [
-      'Loja virtual personalizada (cores, textos, topo)', 'Até 50 produtos', 'Pedidos pelo WhatsApp (botão em cada produto)', 'Painel administrativo',
-      '1 pessoa no painel', '1 imagem fixa no topo do site', 'Hospedagem e segurança', 'Manutenção técnica'],
-      fora: ['Carrinho, Pix e controle de estoque', 'Aba Pedidos', 'Banners que alternam', 'Relatórios, financeiro e domínio próprio'] },
-    Profissional: { titulo: 'Gestão de vendas', implantacao: 249.90, para: 'Empresas que querem profissionalizar as vendas e organizar a operação.', itens: [
-      'Tudo do Essencial', 'Até 500 produtos', 'Carrinho de compras', 'Pagamento via Pix (com desconto opcional)', 'Controle de estoque com reserva automática',
-      'Gerenciamento de pedidos (aba Pedidos)', 'Banners promocionais: até 6 imagens alternando no topo', 'Até 3 pessoas no painel', 'Suporte técnico'],
-      fora: ['Relatórios de vendas', 'Controle financeiro', 'Domínio próprio'] },
-    Empresarial: { titulo: 'Gestão completa', implantacao: 399.90, para: 'Empresas que precisam de mais controle comercial e administrativo.', itens: [
-      'Tudo do Profissional', 'Catálogo ampliado: até 5.000 produtos', 'Controle financeiro (contas a pagar e receber; vendas do site entram sozinhas)',
-      'Relatórios de vendas (faturamento, ticket médio, mais vendidos, melhores clientes)', 'Gestão de funcionários: equipe sem limite', 'Domínio próprio .com.br', 'Suporte prioritário'],
-      fora: [] }
-  };
+  // Planos e promoções: dev/planos.js (tabela dev_planos, migração 018).
+  const DP = window.DevPlanos;
+  const PLANOS = () => [...DP.lista.map(p => [p.nome, DP.promoValendo(p) ? Number(p.promo_valor) : Number(p.valor)]), ...DP.LIVRES];
   function detalhePlano(sel) {
-    const nomes = Object.keys(BENEFICIOS), valor = n => (PLANOS.find(([x]) => x === n) || [])[1];
-    const livre = !nomes.includes(sel);
+    const livre = !DP.porNome(sel);
     return `<div class="pl-cab"><b>O que cada plano libera</b>${livre ? `<span class="ass-selo ok">${sel ? esc(sel) : 'Sem plano'}: tudo liberado</span>` : ''}</div>
-      <div class="pl-grade">${nomes.map(n => { const b = BENEFICIOS[n]; return `<div class="pl-card${sel === n ? ' on' : ''}">
-        ${sel === n ? '<span class="pl-atual">Plano atual</span>' : ''}
-        <small>${esc(n.toUpperCase())} — ${esc(b.titulo.toUpperCase())}</small>
-        <div class="pl-preco">${dinheiro(valor(n))}<span>/mês</span></div>
-        <p>${esc(b.para)}</p>
-        <ul>${b.itens.map(i => `<li>${esc(i)}</li>`).join('')}${b.fora.map(i => `<li class="nao">${esc(i)}</li>`).join('')}</ul>
-        <div class="pl-impl">Implantação: <b>${dinheiro(b.implantacao)}</b></div></div>`; }).join('')}</div>
-      <p class="sub" style="font-size:12px;margin:6px 0 0">Outros nomes (Lançamento, Cortesia) ou sem plano = tudo liberado. A mudança de plano vale na hora, depois de <b>Salvar cadastro</b>; nada é apagado ao descer de plano.</p>`;
+      <div class="pl-grade">${DP.lista.map(b => { const on = DP.porNome(sel) === b, promo = DP.promoValendo(b); return `<div class="pl-card${on ? ' on' : ''}">
+        ${on ? '<span class="pl-atual">Plano atual</span>' : promo ? `<span class="pl-atual promo">🏷️ ${esc(b.promo_nome || 'Promoção')}</span>` : ''}
+        <small>${esc(b.nome.toUpperCase())}${b.titulo ? ' — ' + esc(b.titulo.toUpperCase()) : ''}</small>
+        <div class="pl-preco">${promo ? `<s>${dinheiro(b.valor)}</s> ${dinheiro(b.promo_valor)}` : dinheiro(b.valor)}<span>/mês</span></div>
+        ${promo ? `<p class="pl-promo-txt">${b.promo_meses ? `Por ${b.promo_meses} ${b.promo_meses === 1 ? 'mês' : 'meses'}` : 'Enquanto durar a assinatura'}${b.promo_ate ? `, para quem entrar até ${dataBR(b.promo_ate)}` : ''}.</p>` : ''}
+        ${b.descricao ? `<p>${esc(b.descricao)}</p>` : ''}
+        <ul>${(b.itens || []).map(i => `<li>${esc(i)}</li>`).join('')}${(b.fora || []).map(i => `<li class="nao">${esc(i)}</li>`).join('')}</ul>
+        <div class="pl-impl">Implantação: ${promo && b.promo_implantacao != null ? `<s>${dinheiro(b.implantacao)}</s> ` : ''}<b>${dinheiro(promo && b.promo_implantacao != null ? b.promo_implantacao : b.implantacao)}</b></div></div>`; }).join('')}</div>
+      <p class="sub" style="font-size:12px;margin:6px 0 0">Outros nomes (Lançamento, Cortesia) ou sem plano = tudo liberado. Os planos e as promoções gerais são editados na página inicial do Painel Dev. A mudança de plano vale na hora, depois de <b>Salvar cadastro</b>; nada é apagado ao descer de plano.</p>`;
   }
   const FORMAS = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão', transferencia: 'Transferência', boleto: 'Boleto', outro: 'Outro' };
   const AVISO_DIAS = 7;
@@ -87,7 +73,7 @@
 
   /* ---------------- agenda de mensalidades ---------------- */
   const inicio = () => st.ass.inicio || String(st.emp.criado_em || '').slice(0, 10) || hojeISO();
-  const mensal = () => st.ass.valor != null ? Number(st.ass.valor) : null;
+  const mensal = (ref) => DP.valorDe(st.ass, ref);   // já considera a promoção do cliente
   function agenda() {
     const ini = inicio(), hoje = hojeISO(), pagos = new Map(st.pags.map(p => [p.referencia, p]));
     const linhas = [];
@@ -129,7 +115,8 @@
     const [emp, ass, pags] = await Promise.all([
       db.from('core_empresas').select('*').eq('id', EMP).maybeSingle().then(ok),
       db.from('dev_empresa_opcoes').select('*').eq('empresa_id', EMP).maybeSingle().then(ok),
-      db.from('dev_pagamentos').select('*').eq('empresa_id', EMP).order('referencia').then(ok)
+      db.from('dev_pagamentos').select('*').eq('empresa_id', EMP).order('referencia').then(ok),
+      DP.carregar(db)
     ]);
     if (!emp) { $('#conteudo').innerHTML = '<div class="card vazio">Empresa não encontrada.<div class="acoes" style="justify-content:center;margin-top:14px"><a class="btn" href="./">Voltar ao Painel Dev</a></div></div>'; return; }
     st.emp = emp; st.ass = ass || {}; st.pags = pags || [];
@@ -156,14 +143,16 @@
     const ate = pagoAte(), s = situacaoGeral(ate), a = st.ass, { linhas, soltos } = agenda();
     const total = st.pags.reduce((t, p) => t + (Number(p.valor) || 0), 0);
     const ultimo = [...st.pags].sort((x, y) => (y.pago_em || '').localeCompare(x.pago_em || ''))[0];
-    const planoSel = a.plano || '', temNaLista = !planoSel || PLANOS.some(([n]) => n === planoSel);
+    const planoSel = a.plano || '', temNaLista = !planoSel || PLANOS().some(([n]) => n === planoSel);
     $('#conteudo').innerHTML = `
       <div class="card">
         <div class="ass-topo">
           <div><span class="ass-selo grande ${s.cls}">${esc(s.txt)}</span>
             <p class="ass-ate">Pago até <b>${dataBR(ate)}</b></p></div>
           <div class="dev-nums" style="margin:0">
-            <span><b>${esc(a.plano || 'Sem plano')}</b>${mensal() != null ? ' · ' + dinheiro(mensal()) + '/mês' : ''}</span>
+            <span><b>${esc(a.plano || 'Sem plano')}</b>${mensal() != null ? ' · ' + (DP.promoClienteAtiva(a) && a.valor != null && mensal() !== Number(a.valor) ? `<s>${dinheiro(a.valor)}</s> ` : '') + dinheiro(mensal()) + '/mês' : ''}</span>
+            ${DP.promoClienteAtiva(a) ? `<span class="ass-n aviso">🏷️ Promoção${a.promo_obs ? ' ' + esc(a.promo_obs) : ''}: <b>${dinheiro(a.promo_valor)}</b>${a.promo_ate ? ' até ' + dataBR(a.promo_ate) : ''}</span>` : ''}
+            ${a.implantacao != null ? `<span>Implantação <b>${dinheiro(a.implantacao)}</b></span>` : ''}
             <span>Cliente desde <b>${dataBR(inicio())}</b></span>
             <span><b>${st.pags.length}</b> mensalidade${st.pags.length === 1 ? '' : 's'} paga${st.pags.length === 1 ? '' : 's'}</span>
             <span><b>${dinheiro(total)}</b> recebidos</span>
@@ -186,13 +175,22 @@
         <form id="fAss" class="ass-form">
           <label>Plano<select name="plano" id="selPlano">
             <option value="">— escolha —</option>
-            ${PLANOS.map(([n, v]) => `<option value="${esc(n)}" data-valor="${v}"${planoSel === n ? ' selected' : ''}>${esc(n)} · ${dinheiro(v)}</option>`).join('')}
+            ${PLANOS().map(([n, v]) => `<option value="${esc(n)}" data-valor="${v}"${planoSel === n ? ' selected' : ''}>${esc(n)} · ${dinheiro(v)}</option>`).join('')}
             ${temNaLista ? '' : `<option value="${esc(planoSel)}" selected>${esc(planoSel)}</option>`}
           </select></label>
-          <label>Mensalidade (R$)<input name="valor" inputmode="decimal" value="${valorBR(a.valor)}" placeholder="79,90"></label>
+          <label>Mensalidade normal (R$)<input name="valor" inputmode="decimal" value="${valorBR(a.valor)}" placeholder="79,90"></label>
+          <label>Implantação cobrada (R$)<input name="implantacao" inputmode="decimal" value="${valorBR(a.implantacao)}" placeholder="149,90"></label>
           <label>Cliente desde<input name="inicio" type="date" required value="${esc(inicio())}"></label>
           <label>Responsável pelo pagamento<input name="resp_nome" maxlength="120" value="${esc(a.resp_nome || '')}" placeholder="Nome de quem paga"></label>
           <label>Contato do responsável<input name="resp_contato" maxlength="120" value="${esc(a.resp_contato || '')}" placeholder="(92) 99999-9999"></label>
+          <fieldset class="full pl-promo-box"><legend>🏷️ Promoção só deste cliente</legend>
+            <div class="ass-form">
+              <label>Mensalidade promocional (R$)<input name="promo_valor" inputmode="decimal" value="${valorBR(a.promo_valor)}" placeholder="vazio = sem promoção"></label>
+              <label>Vale para mensalidades até<input name="promo_ate" type="date" value="${esc(a.promo_ate || '')}"></label>
+              <label class="span2">Motivo<input name="promo_obs" maxlength="200" value="${esc(a.promo_obs || '')}" placeholder="Ex.: Black Friday, indicação, cliente antigo"></label>
+            </div>
+            <p class="sub" style="font-size:12px;margin:6px 0 0">As mensalidades que começam até essa data saem pelo valor promocional; depois volta a "Mensalidade normal". Data vazia = promoção sem fim. Para encerrar, apague o valor promocional.</p>
+          </fieldset>
           <div class="full pl-det" id="planoDet">${detalhePlano(planoSel)}</div>
           <label class="full">Anotação<input name="obs" maxlength="500" value="${esc(a.obs || '')}" placeholder="Ex.: paga no Pix todo dia 10; implantação R$ 150 paga em 30/11"></label>
           <p class="sub full" style="margin:0;font-size:12.5px">Mudar "Cliente desde" muda as datas das mensalidades. Pagamentos já marcados ficam guardados e aparecem em "fora da agenda".</p>
@@ -208,6 +206,7 @@
       <div class="pg-quando"><b>${esc(periodo)}</b><small>${l.fim ? `${dataBR(l.ref)} a ${dataBR(l.fim)}` : ''}</small></div>
       <div class="pg-info">
         <span class="ass-selo ${s.cls}">${esc(s.txt)}</span>
+        ${!p && mensal(l.ref) != null ? `<small>${dinheiro(mensal(l.ref))}${st.ass.promo_valor != null && mensal(l.ref) === Number(st.ass.promo_valor) && st.ass.promo_valor !== st.ass.valor ? ' · 🏷️ promoção' : ''}</small>` : ''}
         ${p ? `<small>Pago em <b>${dataBR(p.pago_em)}</b> · ${dinheiro(p.valor)}${p.forma ? ' · ' + esc(FORMAS[p.forma] || p.forma) : ''}${p.pagador ? ' · por <b>' + esc(p.pagador) + '</b>' : ''}${p.obs ? '<br>' + esc(p.obs) : ''}</small>` : ''}
       </div>
       <div class="pg-acoes">
@@ -219,7 +218,7 @@
 
   function formPagamento(ref, p) {
     const ult = [...st.pags].sort((x, y) => (y.pago_em || '').localeCompare(x.pago_em || ''))[0] || {};
-    const v = p ? p.valor : (mensal() ?? ult.valor ?? '');
+    const v = p ? p.valor : (mensal(ref) ?? ult.valor ?? '');
     const forma = p ? p.forma : (ult.forma || 'pix');
     const quem = p ? p.pagador : (st.ass.resp_nome || ult.pagador || '');
     const pendentesAntes = !p ? agenda().linhas.filter(l => !l.pag && l.ref < ref).length : 0;
@@ -272,7 +271,17 @@
   });
   document.addEventListener('change', ev => {
     if (ev.target.id !== 'selPlano') return;
-    const o = ev.target.selectedOptions[0]; if (o && o.dataset.valor != null) ev.target.form.elements.valor.value = valorBR(o.dataset.valor);
+    const fm = ev.target.form.elements, pl = DP.porNome(ev.target.value), o = ev.target.selectedOptions[0];
+    if (pl) {
+      fm.valor.value = valorBR(pl.valor);
+      fm.implantacao.value = valorBR(DP.promoValendo(pl) && pl.promo_implantacao != null ? pl.promo_implantacao : pl.implantacao);
+      if (DP.promoValendo(pl)) {
+        fm.promo_valor.value = valorBR(pl.promo_valor);
+        fm.promo_ate.value = pl.promo_meses ? menosUmDia(somaMeses(fm.inicio.value || hojeISO(), pl.promo_meses)) : '';
+        fm.promo_obs.value = pl.promo_nome || 'Promoção';
+        toast(`Promoção "${pl.promo_nome || 'do plano'}" aplicada a este cliente. Confira e salve.`, 5000);
+      }
+    } else if (o && o.dataset.valor != null) fm.valor.value = valorBR(o.dataset.valor);
     $('#planoDet').innerHTML = detalhePlano(ev.target.value);
   });
   document.addEventListener('submit', async ev => {
@@ -282,10 +291,15 @@
     if (f.inicio !== inicio() && st.pags.length && !confirm('Mudar a data de entrada muda as datas de todas as mensalidades. Continuar?')) return;
     await ocupado(ev.submitter, async () => {
       try {
+        const pv = lerValor(f.promo_valor), imp = lerValor(f.implantacao);
+        if (Number.isNaN(pv) || Number.isNaN(imp)) throw new Error('Confira a mensalidade promocional e a implantação. Ex.: 39,90');
         const campos = { plano: f.plano || null, valor, inicio: f.inicio, obs: f.obs.trim() || null };
+        const promo = { promo_valor: pv, promo_ate: pv == null ? null : (f.promo_ate || null), promo_obs: pv == null ? null : (f.promo_obs.trim() || null), implantacao: imp };
         const resp = { resp_nome: f.resp_nome.trim() || null, resp_contato: f.resp_contato.trim() || null };
-        try { await salvarOpcoes({ ...campos, ...resp }); }
-        catch (e) { if (/resp_nome|resp_contato/.test(e.message || '')) { await salvarOpcoes(campos); toast('Salvo, menos o responsável: rode a migração 016_pagamentos.sql.', 6500); } else throw e; }
+        try { await salvarOpcoes({ ...campos, ...resp, ...promo }); }
+        catch (e) {
+          if (/promo_|implantacao/.test(e.message || '')) { await salvarOpcoes({ ...campos, ...resp }); toast('Salvo, menos a promoção e a implantação: rode a migração 018_planos_editaveis.sql.', 7000); }
+          else if (/resp_nome|resp_contato/.test(e.message || '')) { await salvarOpcoes(campos); toast('Salvo, menos o responsável: rode a migração 016_pagamentos.sql.', 6500); } else throw e; }
         await sincronizarVencimento(); render(); toast('Cadastro salvo.');
       } catch (e) { erro(e); }
     });

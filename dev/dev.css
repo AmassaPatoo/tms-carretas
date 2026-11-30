@@ -77,3 +77,33 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .pl-card li.nao::before{content:'✕';color:#b9c3cb}
 .pl-impl{border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:13px}
 .pl-card.on small{display:block;padding-right:84px}
+
+/* planos e promoções (página inicial do Painel Dev) */
+.aviso-dev{background:#fff6ea;border:1px solid #f3d2ad;color:#7a4a12;border-radius:10px;padding:9px 12px;font-size:13px;margin:0 0 10px}
+.pl-mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:820px){.pl-mini{grid-template-columns:1fr}}
+.pl-m{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:3px;background:#fff}
+.pl-m.promo{border-color:#f0b35a;box-shadow:0 0 0 3px rgba(240,179,90,.15)}
+.pl-m-cab{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pl-m-preco{font-size:21px;font-weight:800;color:var(--navy,#0c3446)}
+.pl-m-preco s,.pl-m s,.pl-card s,.dev-nums s{color:var(--muted);font-weight:500;font-size:.8em}
+.pl-m-preco small{font-size:12px;color:var(--muted);font-weight:600;margin-left:3px}
+.pl-m small{font-size:12px;color:var(--muted)}
+.pl-m .pl-m-promo{color:#8a5a00;font-weight:600}
+.pl-m .btn{margin-top:8px;align-self:flex-start}
+.pl-clientes{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.pl-clientes>b{margin-right:4px}
+.pl-promo-txt{color:#8a5a00!important;font-weight:700}
+.pl-atual.promo{background:#fff3d6;color:#8a5a00}
+.pl-promo-box{border:1px dashed #f0b35a;border-radius:12px;padding:10px 12px;background:#fffaf0;margin:4px 0}
+.pl-promo-box legend{font-weight:800;font-size:13px;color:#8a5a00;padding:0 6px}
+.pl-promo-box legend label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.pl-promo-box legend input{width:18px;height:18px;margin:0}
+.ass-form .span2{grid-column:span 2}
+.pl-form textarea{min-height:0;font:inherit;padding:8px 10px;border:1.5px solid var(--line);border-radius:12px;background:var(--field)}
+.pl-recs{display:flex;flex-direction:column;gap:5px;font-size:13px}
+.pl-recs>span{font-weight:700;color:var(--muted);font-size:12.5px}
+.pl-recs label{display:flex;align-items:center;gap:8px;font-weight:500}
+.pl-recs input{width:18px;height:18px;margin:0}
+#modal:has(#fPlano){max-width:720px;width:calc(100% - 24px)}
+.pl-card:has(.pl-atual)>small{display:block;padding-right:110px}
