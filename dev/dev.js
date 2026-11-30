@@ -11,7 +11,37 @@
   const ICONES = { 'users': '👥', 'file-text': '📄', 'truck': '🚛', 'tag': '🏷️', 'truck-box': '🚚', 'store': '🏪' };
   const PAPEIS = { dono: 'Dono', gerente: 'Gerente', usuario: 'Usuário' };
 
-  const st = { user: null, config: null, empresas: [], catalogo: [], mods: [], resumo: {}, membros: {} };
+  const st = { user: null, config: null, empresas: [], catalogo: [], mods: [], resumo: {}, membros: {}, ass: {} };
+
+  /* ---------------- assinaturas ---------------- */
+  // Planos sugeridos (o valor pode ser mudado em cada empresa).
+  const PLANOS = [['Lançamento', 79.90], ['Essencial', 49.90], ['Profissional', 89.90], ['Empresarial', 149.90], ['Cortesia', 0]];
+  const AVISO_DIAS = 7; // a partir de quantos dias antes do vencimento fica amarelo
+  const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const dataBR = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—';
+  const diasAte = iso => Math.round((new Date(iso + 'T00:00:00') - new Date(hojeISO() + 'T00:00:00')) / 864e5);
+  const dinheiro = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  function somaMeses(iso, n) {
+    const [a, m, d] = iso.split('-').map(Number); const alvo = new Date(a, m - 1 + n, 1);
+    const ult = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+    alvo.setDate(Math.min(d, ult));
+    return `${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, '0')}-${String(alvo.getDate()).padStart(2, '0')}`;
+  }
+  function situacao(a) {
+    if (!a || !a.vencimento) return { cls: 'sem', txt: 'Sem vencimento', curto: 'sem prazo' };
+    const d = diasAte(a.vencimento);
+    if (d < 0) return { cls: 'venc', txt: `Vencida há ${-d} dia${d === -1 ? '' : 's'}`, curto: `vencida há ${-d}d`, d };
+    if (d === 0) return { cls: 'aviso', txt: 'Vence hoje', curto: 'vence hoje', d };
+    if (d <= AVISO_DIAS) return { cls: 'aviso', txt: `Vence em ${d} dia${d === 1 ? '' : 's'}`, curto: `vence em ${d}d`, d };
+    return { cls: 'ok', txt: `Em dia · faltam ${d} dias`, curto: `faltam ${d}d`, d };
+  }
+  function tempoDesde(iso) {
+    if (!iso) return '';
+    const d = -diasAte(String(iso).slice(0, 10)); if (d < 1) return 'hoje';
+    if (d < 31) return `há ${d} dia${d === 1 ? '' : 's'}`;
+    const m = Math.floor(d / 30.44); if (m < 12) return `há ${m} ${m === 1 ? 'mês' : 'meses'}`;
+    const an = Math.floor(m / 12), r = m % 12; return `há ${an} ano${an === 1 ? '' : 's'}${r ? ` e ${r} ${r === 1 ? 'mês' : 'meses'}` : ''}`;
+  }
 
   /* ---------------- utilidades ---------------- */
   let tt;
@@ -20,6 +50,9 @@
     m = String(m || '');
     if (/row-level security|permission denied/i.test(m)) return 'Sem permissão para isso.';
     if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com a internet.';
+    if (/plano|vencimento|inicio|obs|valor|dev_opcoes_assinatura_ok/.test(m) && /column|coluna|schema cache|does not exist/i.test(m))
+      return 'Rode a migração 015_assinaturas.sql no Supabase primeiro.';
+    if (/dev_opcoes_assinatura_ok/.test(m)) return 'Confira as datas: o vencimento não pode ser antes da entrada.';
     if (/dev_resumo|core_config|dev_empresa_opcoes/.test(m) && /does not exist|não existe|schema cache/i.test(m))
       return 'Rode a migração 014_painel_dev.sql no Supabase primeiro.';
     return m;
@@ -42,6 +75,7 @@
       db.from('core_empresa_modulos').select('*').then(ok),
       P.rpc('dev_resumo')
     ]);
+    st.ass = Object.fromEntries((ok(await db.from('dev_empresa_opcoes').select('*')) || []).map(a => [a.empresa_id, a]));
     st.config = config; st.empresas = emps || []; st.catalogo = cat || []; st.mods = mods || [];
     st.resumo = Object.fromEntries((resumo || []).map(r => [r.empresa_id, r]));
     const membros = await Promise.all(st.empresas.map(e => P.rpc('core_membros_da_empresa', { p_empresa: e.id }).catch(() => [])));
@@ -63,19 +97,76 @@
         </form>
         <p class="sub" style="margin-top:8px;font-size:12.5px">Aparece na tela de entrada e no topo da plataforma.</p>
       </div>
+      ${resumoAssinaturas()}
       <div class="dev-sec"><h2>🏢 Empresas (${st.empresas.length})</h2><button class="btn sm auto pri" data-act="nova-emp">+ Nova empresa</button></div>
       ${st.empresas.map(cardEmpresa).join('') || '<div class="card vazio">Nenhuma empresa ainda. Crie a primeira.</div>'}`;
+  }
+
+  function resumoAssinaturas() {
+    const lista = st.empresas.filter(e => e.ativo !== false).map(e => ({ e, a: st.ass[e.id] || {}, s: situacao(st.ass[e.id]) }));
+    const venc = lista.filter(x => x.s.cls === 'venc'), aviso = lista.filter(x => x.s.cls === 'aviso'), emdia = lista.filter(x => x.s.cls === 'ok'), sem = lista.filter(x => x.s.cls === 'sem');
+    const mrr = [...emdia, ...aviso].reduce((t, x) => t + (Number(x.a.valor) || 0), 0);
+    const nomes = l => l.sort((x, y) => (x.s.d ?? 0) - (y.s.d ?? 0)).map(x => `<a href="#emp-${x.e.id}" class="ass-nome ${x.s.cls}">${esc(x.e.nome)} <small>${esc(x.s.curto)}</small></a>`).join('');
+    return `<div class="card">
+      <div class="dev-sec" style="margin-top:0"><h2>💳 Assinaturas</h2></div>
+      <div class="dev-nums">
+        <span class="ass-n ok"><b>${emdia.length}</b> em dia</span>
+        <span class="ass-n aviso"><b>${aviso.length}</b> vencem em até ${AVISO_DIAS} dias</span>
+        <span class="ass-n venc"><b>${venc.length}</b> vencidas</span>
+        ${sem.length ? `<span class="ass-n sem"><b>${sem.length}</b> sem vencimento</span>` : ''}
+        <span><b>${dinheiro(mrr)}</b> por mês (em dia + vencendo)</span>
+      </div>
+      ${venc.length || aviso.length ? `<div class="ass-lista">${nomes([...venc, ...aviso])}</div>` : '<p class="sub" style="margin:4px 0 0;font-size:12.5px">Nenhuma assinatura vencida ou perto de vencer.</p>'}
+    </div>`;
+  }
+
+  function blocoAssinatura(e) {
+    const a = st.ass[e.id] || {}, s = situacao(a);
+    const inicio = a.inicio || String(e.criado_em || '').slice(0, 10) || hojeISO();
+    const planoSel = a.plano || '';
+    const temNaLista = !planoSel || PLANOS.some(([n]) => n === planoSel);
+    return `<div class="dev-bloco"><h3>Assinatura <span class="ass-selo ${s.cls}">${esc(s.txt)}</span></h3>
+      <form class="ass-form" data-form="ass">
+        <label>Plano<select name="plano" data-act="plano-sel">
+          <option value="">— escolha —</option>
+          ${PLANOS.map(([n, v]) => `<option value="${esc(n)}" data-valor="${v}"${planoSel === n ? ' selected' : ''}>${esc(n)} · ${dinheiro(v)}</option>`).join('')}
+          ${temNaLista ? '' : `<option value="${esc(planoSel)}" selected>${esc(planoSel)}</option>`}
+        </select></label>
+        <label>Mensalidade (R$)<input name="valor" inputmode="decimal" value="${a.valor != null ? Number(a.valor).toFixed(2).replace('.', ',') : ''}" placeholder="79,90"></label>
+        <label>Cliente desde<input name="inicio" type="date" value="${esc(inicio)}"></label>
+        <label>Pago até (vencimento)<input name="vencimento" type="date" value="${esc(a.vencimento || '')}"></label>
+        <label class="full">Anotação<input name="obs" maxlength="500" value="${esc(a.obs || '')}" placeholder="Ex.: paga no Pix todo dia 10; implantação R$ 150 paga em 30/11"></label>
+        <p class="sub full" style="margin:0;font-size:12.5px">Entrou ${esc(tempoDesde(inicio))} (${dataBR(inicio)})${a.vencimento ? ` · vence em ${dataBR(a.vencimento)}` : ''}.</p>
+        <div class="dev-acoes full">
+          <button class="btn sm auto pri">Salvar assinatura</button>
+          <button type="button" class="btn sm auto" data-act="renovar" data-meses="1">+1 mês</button>
+          <button type="button" class="btn sm auto" data-act="renovar" data-meses="3">+3 meses</button>
+          <button type="button" class="btn sm auto" data-act="renovar" data-meses="12">+12 meses</button>
+        </div>
+      </form></div>`;
+  }
+
+  async function salvarAss(emp, campos, msg) {
+    const atual = st.ass[emp.id] || {};
+    const row = { empresa_id: emp.id, plano: atual.plano ?? null, valor: atual.valor ?? null, inicio: atual.inicio ?? null, vencimento: atual.vencimento ?? null, obs: atual.obs ?? null,
+      ...campos, atualizado_em: new Date().toISOString() };
+    ok(await db.from('dev_empresa_opcoes').upsert(row));
+    toast(msg); await carregar();
+    document.getElementById('emp-' + emp.id)?.scrollIntoView({ block: 'nearest' });
   }
 
   function cardEmpresa(e) {
     const mods = modulosDe(e.id), r = st.resumo[e.id] || {}, pessoas = st.membros[e.id] || [];
     const temLoja = mods.includes('loja');
     const link = linkSite(r);
-    return `<div class="card dev-emp" data-emp="${e.id}">
-      <div class="cab"><b>${esc(e.nome)}</b>${e.ativo === false ? '<span class="tag off">inativa</span>' : ''}
+    const sa = situacao(st.ass[e.id]);
+    return `<div class="card dev-emp" data-emp="${e.id}" id="emp-${e.id}">
+      <div class="cab"><b>${esc(e.nome)}</b>${e.ativo === false ? '<span class="tag off">inativa</span>' : `<span class="ass-selo ${sa.cls}">${esc(sa.curto)}</span>`}
         <button class="btn sm auto" data-act="editar">Editar</button>
         <button class="btn sm auto" data-act="entrar">Entrar nesta empresa →</button></div>
       ${e.cidade || e.documento ? `<p class="sub" style="margin-top:4px">${esc([e.cidade, e.documento].filter(Boolean).join(' · '))}</p>` : ''}
+
+      ${blocoAssinatura(e)}
 
       <div class="dev-bloco"><h3>Sistemas liberados</h3>
         <div class="chips">${st.catalogo.map(m => `<button class="chip${mods.includes(m.codigo) ? ' on' : ''}" data-act="mod" data-mod="${esc(m.codigo)}">${ICONES[m.icone] || '🧩'} ${esc(m.nome)}</button>`).join('')}</div>
@@ -83,7 +174,7 @@
 
       <div class="dev-bloco"><h3>Pessoas com acesso (${pessoas.length})</h3>
         ${pessoas.map(p => `<div class="dev-pessoa" data-u="${p.usuario_id}">
-            <div class="quem">${esc(p.nome || p.email)}<small>${esc(p.email)}</small></div>
+            <div class="quem">${esc(p.nome || p.email)}<small>${esc(p.email)}</small>${p.criado_em ? `<small>Acesso desde ${dataBR(p.criado_em)} · ${esc(tempoDesde(p.criado_em))}</small>` : ''}</div>
             <select data-act="papel" aria-label="Papel">${Object.entries(PAPEIS).map(([k, v]) => `<option value="${k}"${p.papel === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
             <button class="btn sm auto perigo" data-act="remover">Remover</button></div>`).join('') || '<p class="sub">Ninguém ainda.</p>'}
         <div class="dev-acoes"><button class="btn sm auto" data-act="pessoa">+ Adicionar pessoa</button></div>
@@ -112,6 +203,17 @@
 
   /* ---------------- ações ---------------- */
   document.addEventListener('submit', async ev => {
+    if (ev.target.dataset.form === 'ass') {
+      ev.preventDefault();
+      const card = ev.target.closest('[data-emp]'), emp = st.empresas.find(e => e.id === card.dataset.emp), f = dados(ev.target);
+      const valor = String(f.valor || '').trim() === '' ? null : (String(f.valor).includes(',') ? Number(String(f.valor).replace(/\./g, '').replace(',', '.')) : Number(f.valor));
+      if (valor != null && !(valor >= 0)) return toast('Mensalidade inválida. Ex.: 79,90');
+      if (f.inicio && f.vencimento && f.vencimento < f.inicio) return toast('O vencimento não pode ser antes da data de entrada.');
+      return ocupado(ev.submitter, async () => {
+        try { await salvarAss(emp, { plano: f.plano || null, valor, inicio: f.inicio || null, vencimento: f.vencimento || null, obs: String(f.obs || '').trim() || null }, 'Assinatura salva.'); }
+        catch (e) { erro(e); }
+      });
+    }
     if (ev.target.id !== 'fPlat') return;
     ev.preventDefault();
     const nome = dados(ev.target).nome.trim(); if (!nome) return;
@@ -130,6 +232,13 @@
         case 'editar': return formEmpresa(emp);
         case 'pessoa': return formPessoa(emp);
         case 'entrar': P.definirEmpresa(emp.id); location.href = P.raiz + 'index.html'; return;
+        case 'renovar': {
+          const n = +b.dataset.meses, a = st.ass[emp.id] || {}, hoje = hojeISO();
+          const base = a.vencimento && a.vencimento > hoje ? a.vencimento : hoje;
+          const novo = somaMeses(base, n);
+          if (!confirm(`Renovar ${emp.nome} por ${n} ${n === 1 ? 'mês' : 'meses'}?\nNovo vencimento: ${dataBR(novo)}`)) return;
+          return ocupado(b, () => salvarAss(emp, { vencimento: novo, inicio: a.inicio || String(emp.criado_em || '').slice(0, 10) || hoje }, `Renovado até ${dataBR(novo)}.`));
+        }
         case 'abrir-loja': P.definirEmpresa(emp.id); location.href = P.raiz + 'modulos/loja/index.html?empresa=' + emp.id; return;
         case 'mod': {
           const cod = b.dataset.mod, linha = st.mods.find(x => x.empresa_id === emp.id && x.modulo === cod);
@@ -150,6 +259,7 @@
 
   document.addEventListener('change', async ev => {
     const el = ev.target, card = el.closest('[data-emp]'); if (!card) return;
+    if (el.dataset.act === 'plano-sel') { const o = el.selectedOptions[0]; if (o && o.dataset.valor != null) el.form.elements.valor.value = Number(o.dataset.valor).toFixed(2).replace('.', ','); return; }
     const emp = st.empresas.find(e => e.id === card.dataset.emp);
     try {
       if (el.dataset.act === 'papel') {
