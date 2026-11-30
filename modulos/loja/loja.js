@@ -529,12 +529,22 @@ function agendarPrevia() { clearTimeout(prevTimer); prevTimer = setTimeout(envia
 /* ---- APARÊNCIA: imagens e textos do topo e do rodapé do site ---- */
 let TEMA = null;
 const SERVICOS_PADRAO = ['Piso vinílico', 'Rodapé PVC', 'Ripado PVC', 'Reforma completa'];
-function temaPadrao() { return { topo: { imagens: [], escurecer: 45, titulo: '' }, rodape: { imagens: [], escurecer: 55, texto: '' },
+// cores do site: [chave, rótulo, cor padrão]. Vazio = padrão.
+const CORES_SITE = [
+  ['Faixa de cima', [['faixa_fundo', 'Fundo da faixa', '#c65317'], ['faixa_texto', 'Texto da faixa', '#ffffff']]],
+  ['Topo', [['topo_fundo', 'Fundo do topo', '#242421'], ['titulo', 'Título grande', '#ffffff'], ['texto', 'Frase e cidade', '#d9d5ce'], ['marca', 'Nome da loja', '#ff9855']]],
+  ['Botões', [['btn1_fundo', 'Botão principal: fundo', '#c65317'], ['btn1_texto', 'Botão principal: texto', '#ffffff'], ['btn2_fundo', 'Outros botões do topo: fundo', '#ffffff'], ['btn2_texto', 'Outros botões do topo: texto', '#242421']]]];
+const COR_PADRAO = Object.fromEntries(CORES_SITE.flatMap(([, l]) => l).map(([k, , d]) => [k, d]));
+const ehCor = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
+const TOPO_MOSTRAR = [['faixa', 'Faixa de cima (parcelas, Pix…)'], ['marca', 'Nome da loja'], ['titulo', 'Título grande'], ['frase', 'Frase de destaque'], ['cidade', 'Cidade'],
+  ['botao_materiais', 'Botão de produtos'], ['botao_servicos', 'Botão de serviços'], ['botao_obras', 'Botão de obras/modelos']];
+function temaPadrao() { return { topo: { imagens: [], escurecer: 45, titulo: '', altura: 'auto', movimento: 'troca', tempo: 6, esconder: {} }, rodape: { imagens: [], escurecer: 55, texto: '' },
   servicos: { rotulo: 'Instalação', lista: SERVICOS_PADRAO } }; }
 function cardAparencia(t = CFG.tema || {}) {
   const p = temaPadrao();
   TEMA = { topo: { ...p.topo, ...(t.topo || {}) }, rodape: { ...p.rodape, ...(t.rodape || {}) } };
-  TEMA.topo.imagens = [...TEMA.topo.imagens]; TEMA.rodape.imagens = [...TEMA.rodape.imagens];
+  TEMA.topo.imagens = [...TEMA.topo.imagens]; TEMA.rodape.imagens = [...TEMA.rodape.imagens]; TEMA.topo.esconder = { ...(TEMA.topo.esconder || {}) };
+  TEMA.cores = Object.fromEntries(Object.entries(t.cores || {}).filter(([, v]) => ehCor(v)));
   const sv = { ...p.servicos, ...(t.servicos || {}) };
   TEMA.servicos = { rotulo: sv.rotulo || 'Instalação', texto: (Array.isArray(sv.lista) ? sv.lista : []).join('\n') };
   TEMA.abas = { ...(t.abas || {}) };
@@ -549,6 +559,19 @@ function cardAparencia(t = CFG.tema || {}) {
   return `<div class="card"><h2>🎨 Aparência do site <a class="btn sm dir" href="${esc(linkSite())}" target="_blank" rel="noopener">Ver no site</a></h2>
     <p class="sub">Escolha as imagens de fundo do topo e do rodapé (até 6 em cada; com mais de uma, elas se alternam devagar). Use fotos largas e de boa qualidade das suas obras.</p>
     ${bloco('topo', 'Topo (primeira coisa que o cliente vê)', `<div><label>Título grande</label><input maxlength="80" data-tema-txt="topo.titulo" value="${esc(TEMA.topo.titulo)}" placeholder="Do material à instalação."><p class="hint">A frase menor embaixo é a "Frase de destaque" acima.</p></div>`)}
+    <hr style="border:none;border-top:1px solid var(--line);margin:16px 0">
+    <div class="tema-bloco"><h3 style="margin:0 0 6px;color:var(--navy);font-size:15px">Topo: tamanho, movimento e o que aparece</h3>
+      <div class="grid">
+        <div><label>Altura do topo</label><select data-tema-txt="topo.altura">${[['auto', 'Automática'], ['baixa', 'Baixa (só o essencial)'], ['media', 'Média (metade da tela)'], ['alta', 'Alta'], ['tela', 'Tela inteira']].map(([v, r]) => `<option value="${v}" ${TEMA.topo.altura === v ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+        <div><label>Movimento das imagens</label><select data-tema-txt="topo.movimento">${[['troca', 'Troca suave entre as imagens'], ['zoom', 'Troca + zoom lento'], ['parado', 'Parado (só a 1ª imagem)']].map(([v, r]) => `<option value="${v}" ${TEMA.topo.movimento === v ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+        <div><label>Trocar imagem a cada: <b id="tempo-topo">${TEMA.topo.tempo}s</b></label><input type="range" min="3" max="30" step="1" value="${TEMA.topo.tempo}" data-tema-tempo style="height:auto;padding:0;background:none;border:none"><p class="hint">Só vale com mais de uma imagem.</p></div>
+        <div class="full"><label>O que aparece no topo</label><div class="checks">${TOPO_MOSTRAR.map(([k, r]) => `<label><input type="checkbox" data-tema-mostra="${k}" ${TEMA.topo.esconder[k] ? '' : 'checked'}> ${esc(r)}</label>`).join('')}</div></div>
+      </div></div>
+    <hr style="border:none;border-top:1px solid var(--line);margin:16px 0">
+    <div class="tema-bloco"><h3 style="margin:0 0 6px;color:var(--navy);font-size:15px">Cores</h3>
+      <p class="hint" style="margin-top:0">"padrão" = cor original do site. O botão principal muda também no carrinho e no pagamento.</p>
+      ${CORES_SITE.map(([grupo, l]) => `<h4 style="margin:12px 0 4px">${esc(grupo)}</h4><div class="grid">${l.map(([k, r]) => `<div><label>${esc(r)}</label><div class="cor-campo"><input type="color" data-tema-cor="${k}" value="${TEMA.cores[k] || COR_PADRAO[k]}"><span id="cor-${k}">${TEMA.cores[k] ? esc(TEMA.cores[k]) : 'padrão'}</span><button type="button" class="btn sm" data-act="cor-padrao" data-k="${k}">Padrão</button></div></div>`).join('')}</div>`).join('')}
+    </div>
     <hr style="border:none;border-top:1px solid var(--line);margin:16px 0">
     ${bloco('rodape', 'Rodapé (final da página)', `<div class="full"><label>Texto do rodapé (opcional)</label><textarea rows="2" maxlength="300" data-tema-txt="rodape.texto" placeholder="Ex.: Atendemos toda Manaus. Seg. a sáb., 8h às 18h.">${esc(TEMA.rodape.texto)}</textarea></div>`)}
     <hr style="border:none;border-top:1px solid var(--line);margin:16px 0">
@@ -594,7 +617,13 @@ async function enviarTema(k, files) {
   toast('Imagem pronta. Clique em "Salvar aparência".');
 }
 function montarTema() {
-  return { topo: { imagens: TEMA.topo.imagens, escurecer: TEMA.topo.escurecer, titulo: TEMA.topo.titulo.trim() },
+  const t = TEMA.topo;
+  return { topo: { imagens: t.imagens, escurecer: t.escurecer, titulo: t.titulo.trim(),
+                   altura: ['baixa', 'media', 'alta', 'tela'].includes(t.altura) ? t.altura : 'auto',
+                   movimento: ['zoom', 'parado'].includes(t.movimento) ? t.movimento : 'troca',
+                   tempo: Math.min(30, Math.max(3, parseInt(t.tempo, 10) || 6)),
+                   esconder: Object.fromEntries(TOPO_MOSTRAR.filter(([k]) => t.esconder[k]).map(([k]) => [k, true])) },
+                 cores: Object.fromEntries(Object.entries(TEMA.cores).filter(([k, v]) => k in COR_PADRAO && ehCor(v))),
                  rodape: { imagens: TEMA.rodape.imagens, escurecer: TEMA.rodape.escurecer, texto: TEMA.rodape.texto.trim() },
                  servicos: { rotulo: TEMA.servicos.rotulo.trim().slice(0, 30) || 'Instalação',
                    lista: [...new Set(TEMA.servicos.texto.split('\n').map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 20) },
@@ -696,6 +725,8 @@ document.addEventListener('click', async e => {
       case 'tema-esq': { const l = TEMA[b.dataset.k].imagens; [l[i - 1], l[i]] = [l[i], l[i - 1]]; return desenharTema(); }
       case 'tema-dir': { const l = TEMA[b.dataset.k].imagens; [l[i + 1], l[i]] = [l[i], l[i + 1]]; return desenharTema(); }
       case 'tema-salvar': b.disabled = true; await salvarTema(); b.disabled = false; return;
+      case 'cor-padrao': { const k = b.dataset.k; delete TEMA.cores[k]; const inp = document.querySelector(`[data-tema-cor="${k}"]`); if (inp) inp.value = COR_PADRAO[k];
+        $('#cor-' + k).textContent = 'padrão'; return agendarPrevia(); }
       case 'prev-modo': PREV_MODO = b.dataset.m; document.querySelectorAll('[data-act="prev-modo"]').forEach(x => x.classList.toggle('pri', x.dataset.m === PREV_MODO)); return ajustarPrevia();
       case 'tema-limpar': if (!confirm('Tirar as imagens e textos e voltar ao visual padrão? (só vale depois de "Salvar aparência")')) return;
         b.closest('.card').outerHTML = cardAparencia({}); desenharTema(); return toast('Clique em "Salvar aparência" para aplicar.');
@@ -720,6 +751,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', async e => {
   const el = e.target;
   if (el.dataset.campo) return salvarCampo(el);
+  if (el.dataset.temaMostra) { TEMA.topo.esconder[el.dataset.temaMostra] = !el.checked; return; }
   if (el.dataset.temaOcul) { TEMA.ocultar[el.dataset.temaOcul] = !el.checked; return; }
   if (el.dataset.temaUp) { const fs = [...el.files]; el.value = ''; return enviarTema(el.dataset.temaUp, fs); }
   if (el.id === 'inFotos') { const fs = [...el.files]; el.value = ''; return enviarFotos(fs); }
@@ -734,6 +766,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.da
 ['input', 'change'].forEach(ev => document.addEventListener(ev, e => { if (UI.aba === 'site' && e.target.closest && e.target.closest('#conteudo')) setTimeout(agendarPrevia, 0); }));
 document.addEventListener('input', e => {
   if (e.target.dataset.temaEsc) { const k = e.target.dataset.temaEsc; TEMA[k].escurecer = +e.target.value; $('#esc-' + k).textContent = e.target.value + '%'; return; }
+  if (e.target.dataset.temaTempo !== undefined) { TEMA.topo.tempo = +e.target.value; $('#tempo-topo').textContent = e.target.value + 's'; return; }
+  if (e.target.dataset.temaCor) { const k = e.target.dataset.temaCor; TEMA.cores[k] = e.target.value; $('#cor-' + k).textContent = e.target.value; return; }
   if (e.target.dataset.temaTxt) { const [k, c] = e.target.dataset.temaTxt.split('.'); TEMA[k][c] = e.target.value; return; }
   if (e.target.id === 'busca') { UI.busca = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#busca'); n.focus(); n.setSelectionRange(pos, pos); }
 });

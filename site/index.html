@@ -19,26 +19,36 @@
 button,input,select,textarea{font:inherit}
 button{cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:6px;padding:11px;font-weight:650}
 button:disabled{opacity:.45;cursor:not-allowed}
-.primary{background:var(--orange);color:#fff;border-color:var(--orange)}
+.primary{background:var(--btn1-bg,var(--orange));color:var(--btn1-tx,#fff);border-color:var(--btn1-bg,var(--orange))}
 .zap{background:#1fa855;color:#fff;border-color:#1fa855}
-.strip{text-align:center;background:var(--orange);color:#fff;padding:9px;font-size:11px;letter-spacing:1.4px;font-weight:700}
-header{background:#242421;color:#fff;padding:22px 20px 30px;text-align:center;position:relative;overflow:hidden}
+.strip{text-align:center;background:var(--strip-bg,var(--orange));color:var(--strip-tx,#fff);padding:9px;font-size:11px;letter-spacing:1.4px;font-weight:700}
+header{background:var(--hero-bg,#242421);color:#fff;padding:22px 20px 30px;text-align:center;position:relative;overflow:hidden}
 .bgs{position:absolute;inset:0;z-index:0;pointer-events:none}
 .bgs i{position:absolute;inset:0;background:center/cover no-repeat;opacity:0;transition:opacity 1.6s ease;transform:scale(1.02)}
 .bgs i.on{opacity:1}
+.bgs.zoom i{animation:kb 18s ease-in-out infinite alternate}
+@keyframes kb{from{transform:scale(1.02)}to{transform:scale(1.14) translate(-1.5%,-1%)}}
 .bgs b{position:absolute;inset:0;background:#000}
 header>:not(.bgs),footer>:not(.bgs){position:relative;z-index:1}
 header.comfoto{padding:48px 20px 60px;min-height:min(62vh,520px);display:flex;flex-direction:column;justify-content:center}
 header.comfoto h1,header.comfoto p,footer.comfoto{text-shadow:0 1px 12px rgba(0,0,0,.55)}
-header.comfoto p{color:#f1ede6}
+header.comfoto p{color:var(--hero-tx,#f1ede6)}
 footer.comfoto{padding-top:60px;color:#f1ede6}
 footer.comfoto .muted{color:#e6e1d8!important}
+/* altura do topo escolhida no painel (vazio = automática) */
+header[data-altura]{display:flex;flex-direction:column;justify-content:center}
+header[data-altura][data-altura="baixa"]{min-height:240px;padding:18px 20px 22px}
+header[data-altura][data-altura="media"]{min-height:45vh}
+header[data-altura][data-altura="alta"]{min-height:72vh}
+header[data-altura][data-altura="tela"]{min-height:calc(100vh - 34px)}
 #ftexto{max-width:640px;margin:10px auto;font-size:14px;line-height:1.5;white-space:pre-line}
-.brand{font-size:32px;font-weight:900;letter-spacing:-2px;color:#ff9855}
-.brand small{display:block;font-size:10px;letter-spacing:3px;color:#fff}
+.brand{font-size:32px;font-weight:900;letter-spacing:-2px;color:var(--brand,#ff9855)}
+.brand small{display:block;font-size:10px;letter-spacing:3px;color:var(--hero-tx,#fff)}
 h1{font:clamp(32px,5vw,58px)/1.05 Georgia,serif;margin:20px 0 8px}
-header p{color:#d9d5ce;margin:8px}
+header h1{color:var(--hero-titulo,inherit)}
+header p{color:var(--hero-tx,#d9d5ce);margin:8px}
 .heroactions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:18px}
+.heroactions button:not(.primary){background:var(--btn2-bg,#fff);color:var(--btn2-tx,var(--ink));border-color:var(--btn2-bg,var(--line))}
 .bar{position:sticky;top:0;z-index:10;background:#f3f1ecf5;backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:12px}
 .wrap{max-width:1100px;margin:auto}
 .searchrow{display:flex;gap:8px;align-items:center}
@@ -121,7 +131,7 @@ h2,h3{margin:12px 0}h2{font-family:Georgia,serif}
 @keyframes sk{0%{background-position:100% 50%}100%{background-position:0 50%}}
 @media(max-width:850px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.body{padding:10px}.body h3{font-size:16px}.price{font-size:18px}.detailgrid{grid-template-columns:1fr}.detailgrid .gallery{max-height:40vh}dialog.wide{max-height:96dvh}.modal{padding:16px}.line .step{width:120px}.live span{display:none}}
-@media(prefers-reduced-motion:reduce){.slide{transition:none!important}.live.on i{animation:none}}
+@media(prefers-reduced-motion:reduce){.slide{transition:none!important}.bgs.zoom i{animation:none}.live.on i{animation:none}}
 </style>
 </head>
 <body>
@@ -280,30 +290,51 @@ function cabecalho() {
   if (L.pix && L.pix_desconto > 0) s.push(`${fmtQ(L.pix_desconto)}% OFF NO PIX`);
   $('strip').textContent = txt('faixa', s.join(' • '));
   aplicarTema(L.tema || {});
+  mostrarTopo();
+}
+/* o que aparece no topo (⚙️ Site → 🎨 Aparência → Topo). Roda sempre, depois dos textos. */
+function mostrarTopo() {
+  const e = ((L && L.tema && L.tema.topo) || {}).esconder || {};
+  $('strip').hidden = !!e.faixa;
+  $('brand').hidden = !!e.marca; $('titulo').hidden = !!e.titulo;
+  $('frase').hidden = !!e.frase; $('cidade').hidden = !!e.cidade || !(L && L.cidade);
+  $('heroMat').hidden = !!e.botao_materiais;
+  $('heroServ').hidden = !SERVICOS.length || !!e.botao_servicos;
+  $('heroObr').hidden = !abaVisivel('Obras') || !!e.botao_obras;
+  document.querySelector('.heroactions').hidden = ['heroMat', 'heroServ', 'heroObr'].every(id => $(id).hidden);
 }
 /* aparência escolhida no painel: imagens (com troca suave) e textos do topo e do rodapé */
-let temaAtual = '', temaTimer = null;
+let temaAtual = '', temaTimers = [];
 function aplicarTema(t) {
   const chave = JSON.stringify(t); if (chave === temaAtual) return; temaAtual = chave;
   const topo = t.topo || {}, rod = t.rodape || {};
   $('titulo').textContent = (topo.titulo || '').trim() || (SERVICOS.length ? 'Do material à ' + rl() + '.' : 'Tudo para a sua obra.');
   const tx = (rod.texto || '').trim(); $('ftexto').textContent = tx; $('ftexto').hidden = !tx;
-  fundo(document.querySelector('header'), topo.imagens, topo.escurecer ?? 45);
+  // cores: só aceita #rrggbb; vazio = cor padrão
+  const cores = t.cores || {}, rs = document.documentElement.style, hex = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
+  Object.entries(COR_VAR).forEach(([k, v]) => { if (hex(cores[k])) rs.setProperty(v, cores[k]); else rs.removeProperty(v); });
+  const hd = document.querySelector('header');
+  if (['baixa', 'media', 'alta', 'tela'].includes(topo.altura)) hd.dataset.altura = topo.altura; else delete hd.dataset.altura;
+  const mov = ['parado', 'zoom'].includes(topo.movimento) ? topo.movimento : 'troca';
+  fundo(hd, mov === 'parado' ? (topo.imagens || []).slice(0, 1) : topo.imagens, topo.escurecer ?? 45, hex(cores.topo_fundo) ? cores.topo_fundo : '#000', mov === 'zoom');
   fundo(document.querySelector('footer'), rod.imagens, rod.escurecer ?? 55);
-  clearInterval(temaTimer);
-  temaTimer = setInterval(() => {
-    if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    document.querySelectorAll('.bgs').forEach(b => { const is = [...b.querySelectorAll('i')]; if (is.length < 2) return;
-      const k = is.findIndex(x => x.classList.contains('on')); is[k].classList.remove('on'); is[(k + 1) % is.length].classList.add('on'); });
-  }, 6000);
+  temaTimers.forEach(clearInterval);
+  const girar = b => { if (!b || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const is = [...b.querySelectorAll('i')]; if (is.length < 2) return;
+    const k = is.findIndex(x => x.classList.contains('on')); is[k].classList.remove('on'); is[(k + 1) % is.length].classList.add('on'); };
+  const seg = Math.min(30, Math.max(3, Number(topo.tempo) || 6));
+  temaTimers = [setInterval(() => girar(hd.querySelector('.bgs')), seg * 1000),
+                setInterval(() => girar(document.querySelector('footer .bgs')), 6000)];
 }
-function fundo(el, imagens, escurecer) {
+const COR_VAR = { faixa_fundo: '--strip-bg', faixa_texto: '--strip-tx', topo_fundo: '--hero-bg', titulo: '--hero-titulo', texto: '--hero-tx',
+  marca: '--brand', btn1_fundo: '--btn1-bg', btn1_texto: '--btn1-tx', btn2_fundo: '--btn2-bg', btn2_texto: '--btn2-tx' };
+function fundo(el, imagens, escurecer, cor = '#000', zoom = false) {
   el.querySelector('.bgs')?.remove();
   const imgs = (imagens || []).filter(safePhoto).slice(0, 6);
   el.classList.toggle('comfoto', imgs.length > 0);
   if (!imgs.length) return;
   const op = Math.min(90, Math.max(0, Number(escurecer) || 0)) / 100;
-  el.insertAdjacentHTML('afterbegin', `<div class="bgs" aria-hidden="true">${imgs.map((u, i) => `<i class="${i === 0 ? 'on' : ''}" style="background-image:url('${esc(u)}')"></i>`).join('')}<b style="opacity:${op}"></b></div>`);
+  el.insertAdjacentHTML('afterbegin', `<div class="bgs${zoom ? ' zoom' : ''}" aria-hidden="true">${imgs.map((u, i) => `<i class="${i === 0 ? 'on' : ''}" style="background-image:url('${esc(u)}')"></i>`).join('')}<b style="opacity:${op};background:${cor}"></b></div>`);
 }
 
 /* tempo real: a linha da config da loja muda de versão a cada alteração */

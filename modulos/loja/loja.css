@@ -80,3 +80,11 @@ body.com-previa main,body.com-previa .abas{max-width:1800px}
 .prev-caixa{position:relative;height:calc(100vh - 290px);min-height:420px;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#f3f1ec}
 .prev-caixa iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;background:#fff}
 @media (max-width:1100px){.site-split{grid-template-columns:1fr}.site-prev{position:static;order:-1}.prev-caixa{height:60vh}}
+
+/* aparência: cores e o que aparece no topo */
+.cor-campo{display:flex;gap:8px;align-items:center;margin-top:5px}
+.cor-campo input[type=color]{width:56px;height:40px;margin:0;padding:3px;cursor:pointer;flex:none}
+.cor-campo span{font:12.5px ui-monospace,Consolas,monospace;color:var(--muted);flex:1}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 14px;margin-top:6px}
+.checks label{display:flex;gap:6px;align-items:center;font-weight:normal;margin:0}
+.checks input{width:auto;height:auto;margin:0}
