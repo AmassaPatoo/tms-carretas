@@ -3110,6 +3110,7 @@ details.card[open]>summary{margin-bottom:14px}
       <div class="full"><label>Observações</label><textarea data-k="obs" placeholder="Uma observação por linha. Ex.:&#10;Ambiente deve estar limpo e desocupado&#10;Contrapiso nivelado por conta do cliente"></textarea></div>
     </div>
     <label class="check"><input type="checkbox" data-k="pdfMedidas"> Mostrar as medidas detalhadas no PDF</label>
+    <label class="check"><input type="checkbox" data-k="pdfValoresMat"> Mostrar o valor dos materiais no PDF</label>
   </section>
 
   <!-- FOTOS -->
@@ -3441,7 +3442,7 @@ function novoEstado(){
       ativo:!!SERV[k].on, tipo:SERV[k].tipos[0], preco:SERV[k].preco||'', modo:'unit', valorTotal:'', cobrada:'', minimo:'',
       pecaCm:'', rend:'', perda:SERV[k].perda||'10', itens:[novoItem()], materiais:kind(k)==='lista'?[novoMat()]:[]
     }])),
-    extras:[], desconto:{tipo:'%', valor:''}, pagamento:'', prazo:'', garantia:'90 dias', obs:'', pdfMedidas:true,
+    extras:[], desconto:{tipo:'%', valor:''}, pagamento:'', prazo:'', garantia:'90 dias', obs:'', pdfMedidas:true, pdfValoresMat:true,
     pix:{modo:'nao', pct:'50'}, custos:{material:'',ajudante:'',outros:''},
     assCliente:null, assData:'', criado:Date.now()
   };
@@ -4147,7 +4148,7 @@ async function novoOrcamento(){
   const velho=state, p=novoEstado();
   p.numero=await proximoNumero();
   if(velho){
-    p.validade=velho.validade||'7'; p.pdfMedidas=velho.pdfMedidas; p.garantia=velho.garantia; p.pagamento=velho.pagamento;
+    p.validade=velho.validade||'7'; p.pdfMedidas=velho.pdfMedidas; p.pdfValoresMat=velho.pdfValoresMat!==false; p.garantia=velho.garantia; p.pagamento=velho.pagamento;
     p.pix={modo:velho.pix.modo, pct:velho.pix.pct};
     KEYS.forEach(k=>['ativo','tipo','preco','modo','minimo','pecaCm','rend','perda'].forEach(f=>p.servicos[k][f]=velho.servicos[k][f]));
   }
@@ -4646,9 +4647,9 @@ function montarPDF(J,calc,nivel,comFotos,docTipo,extra={}){
     cells.forEach((c,i)=>T(ws[i],c.x,y+pad/2+2.4,{s:c.s||9.2,b:c.b,c:c.c,a:c.a}));
     y+=h; hr(y);
   }
-  function tabelaMateriais(lista,titulo){
+  function tabelaMateriais(lista,titulo,semValor){
     const qtdTxt=m=>fmtQ(qtdMat(m))+' '+(m.un||'un');
-    if(lista.every(m=>toNum(m.valor)<=0)){
+    if(semValor || lista.every(m=>toNum(m.valor)<=0)){
       cabTabela([[titulo,L+4],['QUANTIDADE',R-4,'right']]);
       lista.forEach(m=>linha([{t:m.desc.trim()||'Item',x:L+4,w:130},{t:qtdTxt(m),x:R-4,w:40,a:'right',b:true}]));
     }else{
@@ -4803,7 +4804,7 @@ function montarPDF(J,calc,nivel,comFotos,docTipo,extra={}){
       T(money(r.mao),R-4,y+6.6,{s:9.8,b:true,c:C.navy,a:'right'});
       y+=10+G(4);
     }
-    if(mats.length) tabelaMateriais(mats,'MATERIAIS');
+    if(mats.length) tabelaMateriais(mats,'MATERIAIS',state.pdfValoresMat===false);
     y+=G(3);
   });
 
