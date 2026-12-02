@@ -54,91 +54,155 @@ window.Plataforma = (() => {
       return null;
     }
     definirEmpresa(e.empresa_id);
-    planoPremium(e.empresa_id);
+    planoPremium(e, codigo, u);
     return { db, usuario: u, empresa: e, admin, raiz };
   }
 
-  /* ---------- Tema dourado + interações: só no plano Empresarial ----------
-     Liga na hora se a empresa já era Empresarial da última vez (sem piscar)
-     e confere o plano no banco em seguida (liga ou desliga conforme a resposta). */
-  const LS_PREMIUM = 'plat_premium_';
-  function planoPremium(id) {
-    let antes = false;
-    try { antes = localStorage.getItem(LS_PREMIUM + id) === '1'; } catch (e) {}
-    if (antes) ligarPremium();
-    rpc('core_meu_plano', { p_empresa: id }).then(pl => {
-      const sim = !!(pl && pl.plano === 'empresarial');
-      try { sim ? localStorage.setItem(LS_PREMIUM + id, '1') : localStorage.removeItem(LS_PREMIUM + id); } catch (e) {}
-      if (sim) ligarPremium(); else if (antes) desligarPremium();
+  /* ---------- Tema do plano Empresarial ----------
+     • Empresarial: tema dourado ou claro, com animações ligadas ou desligadas,
+       à escolha de cada pessoa (guardado no aparelho e na conta, vale em todos).
+     • Essencial / Profissional: botão "Ver tema Empresarial" mostra uma prévia.
+     • Vibração só em ação importante (salvar, recebi, paguei, publicar no site…).
+     Estilos em core/premium.css. */
+  const LS_PLANO = 'plat_premium_', LS_PREF = 'plat_tema_pref';
+  const TEMA = { plano: null, empresa: '', modulo: '', previa: false, pref: { tema: 'dourado', anim: true }, ouvindo: false };
+
+  function planoPremium(e, codigo, u) {
+    TEMA.empresa = e.empresa_nome || ''; TEMA.modulo = codigo;
+    document.documentElement.dataset.prMod = codigo;
+    try { const p = JSON.parse(localStorage.getItem(LS_PREF) || 'null'); if (p) TEMA.pref = { ...TEMA.pref, ...p }; } catch (x) {}
+    const md = (u && u.user_metadata) || {};
+    if (md.ke_tema === 'dourado' || md.ke_tema === 'claro') TEMA.pref.tema = md.ke_tema;
+    if (typeof md.ke_anim === 'boolean') TEMA.pref.anim = md.ke_anim;
+    carregarCssTema();
+    try { if (localStorage.getItem(LS_PLANO + e.empresa_id) === '1') { TEMA.plano = 'empresarial'; aplicarTema(); } } catch (x) {}
+    rpc('core_meu_plano', { p_empresa: e.empresa_id }).then(pl => {
+      TEMA.plano = (pl && pl.plano) || 'completo';
+      try { TEMA.plano === 'empresarial' ? localStorage.setItem(LS_PLANO + e.empresa_id, '1') : localStorage.removeItem(LS_PLANO + e.empresa_id); } catch (x) {}
+      aplicarTema();
     }).catch(() => {});
   }
+  function carregarCssTema() {
+    if (document.getElementById('pr-css')) return;
+    const l = document.createElement('link');
+    l.id = 'pr-css'; l.rel = 'stylesheet'; l.href = raiz + 'core/premium.css';
+    document.head.appendChild(l);
+  }
+  const semMovimento = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const ehEmpresarial = () => TEMA.plano === 'empresarial';
+  const podePrevia = () => TEMA.plano === 'essencial' || TEMA.plano === 'profissional';
 
-  let premiumLigado = false;
-  function ligarPremium() {
-    if (premiumLigado) return; premiumLigado = true;
-    const h = document.documentElement;
-    h.classList.add('premium');
-    if (document.querySelector('link[href*="cotacoes/cotacoes.css"], link[href$="cotacoes.css"]')) h.classList.add('premium-tema');
-    if (!document.getElementById('pr-css')) {
-      const l = document.createElement('link');
-      l.id = 'pr-css'; l.rel = 'stylesheet'; l.href = raiz + 'core/premium.css';
-      document.head.appendChild(l);
+  function aplicarTema() {
+    const h = document.documentElement, ativo = ehEmpresarial() || TEMA.previa;
+    const escuro = ativo && (TEMA.previa || TEMA.pref.tema === 'dourado');
+    const anim = ativo && (TEMA.previa || TEMA.pref.anim) && !semMovimento();
+    h.classList.toggle('premium', ativo);
+    h.classList.toggle('premium-tema', escuro);
+    h.classList.toggle('pr-anim', anim);
+    h.classList.toggle('pr-previa', TEMA.previa);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) { if (!meta.dataset.antes) meta.dataset.antes = meta.content; meta.content = escuro ? '#1b1406' : meta.dataset.antes; }
+    if (ativo && !TEMA.ouvindo) { document.addEventListener('pointerdown', prToque, true); document.addEventListener('change', prTroca, true); TEMA.ouvindo = true; }
+    if (!ativo && TEMA.ouvindo) { document.removeEventListener('pointerdown', prToque, true); document.removeEventListener('change', prTroca, true); TEMA.ouvindo = false; }
+    barraTema();
+  }
+
+  // lado direito da barra do topo: selo + menu (Empresarial) ou botão de prévia (Essencial/Profissional)
+  function barraTema() {
+    const dir = document.querySelector('#plat-barra .pr-dir');
+    if (!dir) return;
+    dir.querySelectorAll('.pr-selo,.pr-menu-btn').forEach(x => x.remove());
+    if (ehEmpresarial()) {
+      dir.insertAdjacentHTML('beforeend', '<i class="pr-selo">★ EMPRESARIAL</i><button type="button" class="pr-menu-btn" aria-haspopup="true" title="Escolher tema e animações">🎨 Tema</button>');
+      dir.querySelector('.pr-menu-btn').onclick = ev => { ev.stopPropagation(); menuTema(); };
+    } else if (podePrevia() && !TEMA.previa) {
+      dir.insertAdjacentHTML('beforeend', '<button type="button" class="pr-menu-btn" title="Veja como fica o painel no plano Empresarial">✨ Ver tema Empresarial</button>');
+      dir.querySelector('.pr-menu-btn').onclick = () => abrirPrevia();
     }
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta && h.classList.contains('premium-tema')) { meta.dataset.antes = meta.content; meta.content = '#1b1406'; }
-    seloBarra();
-    document.addEventListener('pointerdown', prToque, true);
-    document.addEventListener('change', prTroca, true);
   }
-  function desligarPremium() {
-    premiumLigado = false;
-    document.documentElement.classList.remove('premium', 'premium-tema');
-    const s = document.querySelector('#plat-barra .pr-selo'); if (s) s.remove();
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta && meta.dataset.antes) meta.content = meta.dataset.antes;
-    document.removeEventListener('pointerdown', prToque, true);
-    document.removeEventListener('change', prTroca, true);
-  }
-  function seloBarra() {
-    const b = document.querySelector('#plat-barra span');
-    if (!b) return void setTimeout(() => premiumLigado && seloBarra(), 300);
-    if (!b.querySelector('.pr-selo')) b.insertAdjacentHTML('beforeend', '<i class="pr-selo">★ EMPRESARIAL</i>');
-  }
-  const semMovimento = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const vibrar = () => { try { navigator.vibrate && navigator.vibrate(12); } catch (e) {} };
 
-  // botão que afunda (CSS), onda dourada no ponto do toque, brilho nos botões dourados e vibração curta
+  function menuTema() {
+    let m = document.getElementById('pr-menu');
+    if (m) { m.remove(); return; }
+    m = document.createElement('div'); m.id = 'pr-menu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Tema');
+    const op = (grupo, val, txt) => `<button type="button" data-g="${grupo}" data-v="${val}" class="${String(TEMA.pref[grupo]) === String(val) ? 'on' : ''}">${txt}</button>`;
+    m.innerHTML = `<b>Tema</b><div class="pr-op">${op('tema', 'dourado', '✨ Dourado')}${op('tema', 'claro', '☀️ Claro')}</div>
+      <b>Animações e vibração</b><div class="pr-op">${op('anim', true, 'Ligadas')}${op('anim', false, 'Desligadas')}</div>
+      <small>A escolha é sua e vale em todos os seus aparelhos. Impressões e PDFs não mudam.</small>`;
+    m.onclick = ev => {
+      ev.stopPropagation();
+      const b = ev.target.closest('button[data-g]'); if (!b) return;
+      TEMA.pref[b.dataset.g] = b.dataset.g === 'anim' ? b.dataset.v === 'true' : b.dataset.v;
+      salvarPref(); aplicarTema();
+      m.querySelectorAll(`button[data-g="${b.dataset.g}"]`).forEach(x => x.classList.toggle('on', x === b));
+    };
+    document.body.appendChild(m);
+    setTimeout(() => document.addEventListener('click', function fora(ev) {
+      if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('click', fora); }
+    }), 0);
+  }
+  function salvarPref() {
+    try { localStorage.setItem(LS_PREF, JSON.stringify(TEMA.pref)); } catch (x) {}
+    db.auth.updateUser({ data: { ke_tema: TEMA.pref.tema, ke_anim: TEMA.pref.anim } }).catch(() => {});
+  }
+
+  // prévia do tema para quem ainda não é Empresarial (não fica salva)
+  function abrirPrevia() {
+    TEMA.previa = true; aplicarTema();
+    const nomePlano = TEMA.plano === 'essencial' ? 'Essencial' : 'Profissional';
+    const d = document.createElement('div'); d.id = 'pr-previa'; d.setAttribute('role', 'status');
+    d.innerHTML = `<span>✨ Prévia do tema do plano <b>Empresarial</b></span>
+      <button type="button" class="pri" data-pv="quero">Quero o Empresarial</button><button type="button" data-pv="sair">Sair da prévia</button>`;
+    d.onclick = ev => {
+      const a = ev.target.closest('button[data-pv]'); if (!a) return;
+      if (a.dataset.pv === 'quero') {
+        const n = String((cfg && cfg.whatsappPlanos) || '').replace(/\D/g, '');
+        const txt = encodeURIComponent(`Olá! Sou da ${TEMA.empresa} (plano ${nomePlano}) e quero o plano Empresarial.`);
+        window.open(`https://wa.me/${n}?text=${txt}`, '_blank', 'noopener');
+      } else fecharPrevia();
+    };
+    document.body.appendChild(d);
+  }
+  function fecharPrevia() {
+    TEMA.previa = false;
+    const d = document.getElementById('pr-previa'); if (d) d.remove();
+    aplicarTema();
+  }
+
+  /* Interações. Vibração só no que importa; onda leve em todo botão; brilho só na ação principal. */
+  const IMPORTANTE = /^[\W_]*(salvar|recebi|paguei|marcar como pago|confirmar|aprovar|publicar|finalizar|gerar pdf|enviar)/i;
+  const vibrar = () => { try { navigator.vibrate && navigator.vibrate(15); } catch (x) {} };
+  const animando = () => document.documentElement.classList.contains('pr-anim');
   function prToque(ev) {
     const b = ev.target.closest && ev.target.closest('button, .btn, .tb-btn, a.btn');
-    if (!b || b.disabled) return;
-    vibrar();
-    if (semMovimento()) return;
+    if (!b || b.disabled || b.closest('#pr-menu, #pr-previa, #plat-barra')) return;
+    if (!animando()) return;
+    if ((b.type === 'submit' && b.form) || IMPORTANTE.test(b.textContent || '')) vibrar();
     if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
     const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height);
     const caixa = document.createElement('span'); caixa.className = 'pr-onda';
     const o = document.createElement('i');
     o.style.cssText = `width:${d}px;height:${d}px;left:${ev.clientX - r.left - d / 2}px;top:${ev.clientY - r.top - d / 2}px`;
     caixa.appendChild(o); b.appendChild(caixa);
-    setTimeout(() => caixa.remove(), 600);
-    if (b.matches('.btn.pri, .tb-btn, .abas button, .filtro-st button')) {
+    setTimeout(() => caixa.remove(), 500);
+    if (b.matches('.btn.pri, .btn-pri, .btn-pdf, .primary')) {
       b.classList.remove('pr-brilho'); void b.offsetWidth; b.classList.add('pr-brilho');
-      clearTimeout(b._prB); b._prB = setTimeout(() => b.classList.remove('pr-brilho'), 650);
+      clearTimeout(b._prB); b._prB = setTimeout(() => b.classList.remove('pr-brilho'), 600);
     }
   }
-  // faíscas ao ligar um interruptor (ex.: "Site")
+  // ligar um produto no site (interruptor "Site"): faíscas + vibração (é publicar)
   function prTroca(ev) {
     const el = ev.target;
-    if (!el || el.type !== 'checkbox' || !el.checked || !el.closest('.sw')) return;
+    if (!animando() || !el || el.type !== 'checkbox' || !el.checked || !el.closest('.sw')) return;
     vibrar();
-    if (semMovimento()) return;
     let c = document.getElementById('pr-faiscas');
     if (!c) { c = document.createElement('div'); c.id = 'pr-faiscas'; document.body.appendChild(c); }
     const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 8; i++) {
       const s = document.createElement('span'); s.textContent = '✦';
-      const a = Math.random() * Math.PI * 2, dist = 22 + Math.random() * 26;
+      const a = Math.random() * Math.PI * 2, dist = 20 + Math.random() * 22;
       s.style.cssText = `left:${cx - 5}px;top:${cy - 8}px;--x:${Math.cos(a) * dist}px;--y:${Math.sin(a) * dist}px`;
-      c.appendChild(s); setTimeout(() => s.remove(), 750);
+      c.appendChild(s); setTimeout(() => s.remove(), 650);
     }
   }
 
@@ -153,7 +217,7 @@ window.Plataforma = (() => {
     const b = document.createElement('div');
     b.id = 'plat-barra';
     b.innerHTML = `<a href="${raiz}index.html" title="Voltar para o início">← Início</a>
-      <span>${esc(nomeModulo)} · <b>${esc(ctx.empresa.empresa_nome)}</b></span>`;
+      <div class="pr-dir"><span>${esc(nomeModulo)} · <b>${esc(ctx.empresa.empresa_nome)}</b></span></div>`;
     const st = document.createElement('style');
     st.textContent = `#plat-barra{position:sticky;top:0;z-index:999;height:34px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;
       padding:7px 14px;background:#06263a;color:#cfe3ee;font:600 13px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
@@ -161,6 +225,7 @@ window.Plataforma = (() => {
       #plat-barra span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#plat-barra b{color:#ff8a33}`;
     document.head.appendChild(st);
     document.body.prepend(b);
+    barraTema();
   }
 
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
