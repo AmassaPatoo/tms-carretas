@@ -132,7 +132,6 @@ h2,h3{margin:12px 0}h2{font-family:Georgia,serif}
 @media(max-width:850px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.body{padding:10px}.body h3{font-size:16px}.price{font-size:18px}.detailgrid{grid-template-columns:1fr}.detailgrid .gallery{max-height:40vh}dialog.wide{max-height:96dvh}.modal{padding:16px}.line .step{width:120px}.live span{display:none}}
 @media(prefers-reduced-motion:reduce){.slide{transition:none!important}.bgs.zoom i{animation:none}.live.on i{animation:none}}
-.ke-tools h3{margin-top:0}.ke-tools .actions button{flex:1 1 140px}.ke-frame{position:relative;aspect-ratio:4/3;background:#e9e5df;overflow:hidden;border-radius:8px;margin:12px 0}.ke-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.ke-frame img:not([src]){visibility:hidden}.ke-tint{position:absolute;bottom:0;left:0;width:100%;mix-blend-mode:multiply;pointer-events:none;background-image:repeating-linear-gradient(90deg,transparent 0 12%,#0002 12% 12.4%)}
 </style>
 </head>
 <body>
@@ -462,7 +461,7 @@ function render() {
       <label class="field">WhatsApp<input name="phone" required type="tel" placeholder="(92) 99999-9999"></label><button class="primary">Consultar</button></form><div id="found"></div></div>
       ${meus.length ? `<div class="panel"><h3>Pedidos feitos neste aparelho</h3>${meus.slice(-8).reverse().map(m => `<div class="line"><div><b>${esc(m.codigo)}</b><p class="muted">${new Date(m.em).toLocaleString('pt-BR')} · ${money(m.total)}</p></div><button data-act="ver-pedido" data-cod="${esc(m.codigo)}" data-fone="${esc(m.telefone)}">Ver</button></div>`).join('')}</div>` : ''}`;
   }
-  $('main').innerHTML = (page === 'Materiais' ? keTools() : '') + h;
+  $('main').innerHTML = h;
   const n = items().length;
   $('cbar').hidden = !n;
   $('cartcount').textContent = n + ' produto(s) no carrinho';
@@ -659,40 +658,6 @@ async function saveQuote(form) {
     <button class="full" data-act="fechar">Fechar</button></div>`);
 }
 
-
-/* K&E: módulos experimentais independentes; ativação por loja no Supabase. */
-function keFlag(k){return SLUG==='ke' && L?.tema?.experimental?.[k]===true;}
-function keTools(){
- const buttons=[['calc','Calcular materiais'],['compare','Antes e depois'],['visual','Simular acabamento'],['quote','Orçamento inteligente']].filter(([k])=>keFlag(k));
- return buttons.length?'<section class="panel ke-tools"><h3>Planeje sua obra</h3><p class="muted">Ferramentas para escolher seu acabamento.</p><div class="actions">'+buttons.map(([k,t])=>'<button data-act="ke-tool" data-tool="'+k+'">'+t+'</button>').join('')+'</div></section>':'';
-}
-function keOpen(k){
- if(!keFlag(k))return;
- const head='<div class="modal"><button class="close" data-act="fechar" aria-label="Fechar">×</button>';
- if(k==='calc'||k==='quote'){
-  showModal(head+'<h2>'+(k==='calc'?'Calculadora de materiais':'Orçamento inteligente')+'</h2><p class="muted">Informe as medidas e o rendimento indicado na embalagem. Valores estimados; instalação e frete a confirmar.</p><label class="field">Produto<select id="keProd"><option value="">Escolher material</option>'+PRODUTOS.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.nome)+' — '+money(p.price)+' / '+esc(p.unidade)+'</option>').join('')+'</select></label><label class="field">Tipo de medida<select id="keMeasure"><option value="m²">Área (m²)</option><option value="m">Comprimento (m)</option></select></label><label class="field">Medida<input id="keArea" type="number" min="0.01" max="100000" step="0.01" value="10"></label><label class="field">Sobra (%)<input id="keWaste" type="number" min="0" max="30" value="10"></label><label class="field">Rendimento por unidade de venda (m² ou m)<input id="keYield" type="number" min="0.001" max="100000" step="0.001" placeholder="Conforme embalagem"></label><div class="panel" id="keResult" aria-live="polite"></div><button class="primary full" data-act="ke-quote">Solicitar orçamento com estas medidas</button></div>','ke');
-  const recalc=()=>{const p=product($('keProd').value);const a=Number($('keArea').value),w=Number($('keWaste').value),y=Number($('keYield').value);const valid=a>0&&a<=100000&&w>=0&&w<=30&&y>0&&y<=100000;const n=valid?Math.ceil(a*(1+w/100)/y):0;$('keResult').textContent=p&&valid?fmtQ(n)+' '+p.unidade+' · material estimado: '+money(n*p.price)+(n>p.disponivel?' · estoque insuficiente, consulte a equipe.':''):'Escolha o material e informe um rendimento válido para calcular.';return {p,a,w,y,n,valid,measure:$('keMeasure').value};};
-  for(const id of ['keProd','keArea','keWaste','keYield','keMeasure'])$(id).addEventListener('input',recalc);
-  $('keProd').addEventListener('change',()=>{$('keYield').value='';recalc();});recalc();keOpen.estimate=recalc;return;
- }
- if(k==='compare'){
-  showModal(head+'<h2>Antes e depois</h2><p class="muted">Selecione duas fotos do mesmo ambiente, na ordem correta. As imagens ficam neste aparelho.</p><label class="field">Antes<input type="file" id="keBefore" accept="image/*"></label><label class="field">Depois<input type="file" id="keAfter" accept="image/*"></label><div class="ke-frame"><img id="keB" alt="Antes"><img id="keA" alt="Depois" style="clip-path:inset(0 50% 0 0)"></div><label class="field">Comparar<input type="range" min="0" max="100" value="50" id="keSlide"></label></div>','ke');
-  keImage('keBefore','keB');keImage('keAfter','keA');$('keSlide').oninput=e=>{$('keA').style.clipPath='inset(0 '+(100-Number(e.target.value))+'% 0 0)';};return;
- }
- showModal(head+'<h2>Simulador de acabamento</h2><p class="muted">Prévia ilustrativa de tonalidade, sem IA ou identificação automática do piso. A foto não é enviada ao servidor.</p><label class="field">Foto do ambiente<input id="keRoom" type="file" accept="image/*"></label><div class="ke-frame"><img id="keRoomImg" alt="Seu ambiente"><div id="keTint" class="ke-tint"></div></div><label class="field">Tonalidade<select id="keColor"><option value="#b18a58">Carvalho</option><option value="#70482d">Nogueira</option><option value="#96918b">Cinza</option><option value="#d8c2a1">Madeira clara</option></select></label><label class="field">Altura do revestimento<input id="keHeight" type="range" min="0" max="100" value="45"></label><label class="field">Intensidade<input id="keOpacity" type="range" min="0" max="100" value="55"></label></div>','ke');
- keImage('keRoom','keRoomImg');const tint=()=>{const t=$('keTint');t.style.backgroundColor=$('keColor').value;t.style.height=$('keHeight').value+'%';t.style.opacity=Number($('keOpacity').value)/100;};for(const id of ['keColor','keHeight','keOpacity'])$(id).oninput=tint;tint();
-}
-function keImage(input,target){$(input).onchange=e=>{const f=e.target.files[0];if(!f)return;if(!/^image\//.test(f.type)||f.size>15*1024*1024){toast('Selecione uma imagem de até 15 MB.');return;}const img=$(target),u=URL.createObjectURL(f);img.onload=()=>URL.revokeObjectURL(u);img.onerror=()=>{URL.revokeObjectURL(u);toast('Não foi possível abrir a imagem.');};img.src=u;};}
-function keQuote(){
- const v=keOpen.estimate?.();if(!v||!v.p||!v.valid){toast('Informe material, medida e rendimento válidos.');return;}
- const {p,a,w,y,n,measure}=v;
- quote(p.nome,'',p.id);
- const form=document.querySelector('#modal form[data-form="quote"]');
- if(!form)return;
- if(measure==='m²')form.elements.area.value=a;
- form.elements.detalhes.value='Estimativa do cliente: '+fmtQ(a)+' '+measure+'; sobra '+fmtQ(w)+'%; rendimento informado '+fmtQ(y)+' '+measure+'/'+p.unidade+'; '+fmtQ(n)+' '+p.unidade+'; materiais '+money(n*p.price)+'. Conferir medidas, embalagem, estoque e instalação.';
-}
-
 /* ---------------- eventos ---------------- */
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tab]'); if (t) return tab(t.dataset.tab);
@@ -700,8 +665,6 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.id;
   switch (b.dataset.act) {
-    case 'ke-tool': return keOpen(b.dataset.tool);
-    case 'ke-quote': return keQuote();
     case 'mais': return change(id, 1);
     case 'menos': return change(id, -1);
     case 'produto': $('modal').open && closeModal(); return openProduct(id);
