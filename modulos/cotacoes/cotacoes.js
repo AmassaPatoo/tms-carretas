@@ -528,7 +528,8 @@ function formAddLoja() {
 /* ---------------- 🤖 robô de pesquisa na internet ----------------
    O robô (tarefa agendada do Claude) grava robo/achados.json no GitHub.
    Aqui o dono vê os achados e guarda no histórico o que fizer sentido. */
-const NET = { dados: null, erro: null, carregado: false, status: null };
+const NET = { dados: null, erro: null, carregado: false, status: null, pedidoEm: null };
+try { NET.pedidoEm = localStorage.getItem('cot_robo_pedido') || null; } catch (e) {}
 async function carregarInternet() {
   // tenta até 3 vezes: logo depois que o robô publica, o site leva ~1 minuto para atualizar
   let dados = null, erro = null;
@@ -562,10 +563,11 @@ function situacaoRobo() {
       return { tipo: 'travou', ini };
     }
   }
-  // passou das 8h15 em Manaus e a pesquisa de hoje não chegou
-  const mn = new Date(agora.toLocaleString('en-US', { timeZone: 'America/Manaus' }));
-  const hojeM = mn.toLocaleDateString('sv-SE'), ultM = ult ? new Date(ult.toLocaleString('en-US', { timeZone: 'America/Manaus' })).toLocaleDateString('sv-SE') : '';
-  if (ult && ultM < hojeM && (mn.getHours() > 8 || (mn.getHours() === 8 && mn.getMinutes() >= 15))) return { tipo: 'atrasado' };
+  // pediu pelo botão e o robô ainda não avisou que começou (leva 1–2 minutos)
+  if (NET.pedidoEm) {
+    const ped = new Date(NET.pedidoEm), min = (agora - ped) / 6e4;
+    if ((!ult || ped > ult) && min < 120) return { tipo: 'pesquisando', ini: ped, min };
+  }
   return { tipo: 'ok' };
 }
 function vigiarRobo() {   // enquanto pesquisa, confere sozinho a cada 2 minutos
@@ -574,7 +576,7 @@ function vigiarRobo() {   // enquanto pesquisa, confere sozinho a cada 2 minutos
   vigiarRobo._t = setTimeout(async () => {
     const antes = NET.dados && NET.dados.atualizado_em;
     await carregarInternet();
-    if (UI.aba === 'internet') { renderMantendoRolagem(); if (NET.dados && NET.dados.atualizado_em !== antes) toast('✅ Pesquisa de hoje chegou!'); }
+    if (UI.aba === 'internet') { renderMantendoRolagem(); if (NET.dados && NET.dados.atualizado_em !== antes) toast('✅ A pesquisa nova chegou!'); }
   }, 120000);
 }
 const ESQUILO = `<svg class="esquilo" viewBox="0 0 120 100" aria-hidden="true">
@@ -603,13 +605,37 @@ const ESQUILO = `<svg class="esquilo" viewBox="0 0 120 100" aria-hidden="true">
   <ellipse cx="47" cy="76" rx="5" ry="4.2" fill="#c9773a"/><ellipse cx="85" cy="76" rx="5" ry="4.2" fill="#c9773a"/>
   <g class="esq-ideia"><circle cx="100" cy="22" r="2" fill="#f5b301"/><circle cx="106" cy="14" r="3" fill="#f5b301"/><circle cx="96" cy="10" r="1.6" fill="#f5b301"/></g>
 </svg>`;
+function botaoPesquisar() {
+  if (!CTX || !(CTX.empresa.papel === 'dono' || CTX.empresa.papel === 'admin' || CTX.admin)) return '';
+  const rodando = situacaoRobo().tipo === 'pesquisando';
+  return `<div class="btn-row" style="margin:8px 0"><button class="btn pri" data-act="net-pesquisar"${rodando ? ' disabled' : ''}>${rodando ? '🔄 Pesquisando…' : '🔎 Pesquisar agora'}</button></div>`;
+}
+async function pedirPesquisa(btn) {
+  const ult = NET.dados && NET.dados.atualizado_em ? new Date(NET.dados.atualizado_em) : null;
+  const aviso = ult ? `\n\nA última pesquisa foi ${haQuanto(NET.dados.atualizado_em)}.` : '';
+  if (!confirm('Pedir uma pesquisa nova de preços agora?\n\nO robô leva uns 15 a 40 minutos e gasta uso da conta do Claude.' + aviso)) return;
+  btn.disabled = true; btn.textContent = '⏳ Chamando o robô…';
+  let r = null;
+  try {
+    const { data, error } = await db.functions.invoke('robo-pesquisar', { body: { empresa: EMP } });
+    if (error) throw error;
+    r = data;
+  } catch (e) { r = { ok: false, erro: 'Não consegui chamar o robô agora. Verifique a internet e tente de novo.' }; }
+  if (r && (r.ok || r.codigo === 'ja_pesquisando')) {
+    NET.pedidoEm = r.inicio || new Date().toISOString();
+    try { localStorage.setItem('cot_robo_pedido', NET.pedidoEm); } catch (e) {}
+    toast(r.ok ? '🔎 O robô começou a pesquisar. Esta tela avisa quando terminar.' : 'O robô já estava pesquisando.');
+    vigiarRobo(); return render();
+  }
+  alert((r && r.erro) || 'Não deu certo. Tente de novo.');
+  render();
+}
 function avisoRobo() {
   const s = situacaoRobo(), hm = d => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Manaus' });
   if (s.tipo === 'pesquisando') return `<div class="robo-aviso rodando">${ESQUILO}<div><b>O robô está pesquisando os preços agora</b>
       Começou às ${hm(s.ini)} (há ${Math.max(1, Math.round(s.min))} min) e costuma levar 30 a 40 minutos. Enquanto isso, aparecem os preços da pesquisa anterior.
       Esta tela se atualiza sozinha quando terminar.</div></div>`;
   if (s.tipo === 'travou') return `<div class="robo-aviso atraso">⚠️ <div><b>A pesquisa que começou às ${hm(s.ini)} não terminou.</b> Mostrando os preços da pesquisa anterior.</div></div>`;
-  if (s.tipo === 'atrasado') return `<div class="robo-aviso atraso">⏳ <div><b>A pesquisa de hoje ainda não chegou.</b> Mostrando os preços da pesquisa anterior. Clique em Atualizar daqui a pouco.</div></div>`;
   return '';
 }
 const normal = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ');
@@ -698,11 +724,12 @@ function telaInternet() {
   if (!d || !Array.isArray(d.itens)) return `<section class="card"><div class="vazio"><b>O robô ainda não trouxe resultados</b>
     ${NET.erro === 'rede' ? 'Sem internet agora. Tente de novo.'
       : NET.erro === 'publicando' ? 'O robô acabou de publicar a pesquisa e o site está se atualizando. Clique em <b>Atualizar</b> daqui a 1 minuto.'
-      : 'Ele pesquisa todo dia de manhã e os achados aparecem aqui.'}</div></section>`;
+      : 'Clique em <b>🔎 Pesquisar agora</b> e os achados aparecem aqui.'}</div>${botaoPesquisar()}</section>`;
   const comOferta = d.itens.filter(i => (i.ofertas || []).length);
   return `<section class="card">
     <h2>🤖 Preços encontrados na internet</h2>
-    <div class="sub">O robô pesquisa <b>todo dia às 7h30</b> em <b>📍 Manaus</b> (lojas da cidade, Bemol, OLX Manaus…) e <b>🌐 fora</b>
+    ${botaoPesquisar()}
+    <div class="sub">O robô pesquisa <b>quando você aperta 🔎 Pesquisar agora</b> em <b>📍 Manaus</b> (lojas da cidade, Bemol, OLX Manaus…) e <b>🌐 fora</b>
       (Mercado Livre, Amazon, Magalu, Shopee, MadeiraMadeira…). <b>Confira antes de guardar</b>: o preço de fora normalmente não inclui o frete até Manaus.</div>
     ${avisoRobo()}
     <div class="tiles"><div class="tile"><small>Última pesquisa</small><b style="font-size:17px">${d.atualizado_em ? haQuanto(d.atualizado_em) : '—'}</b>${situacaoRobo().tipo === 'pesquisando' ? ' <span class="tag lar"><span class="giro">🔄</span> atualizando…</span>' : ''}<div class="hint">${d.atualizado_em ? new Date(d.atualizado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''}</div></div>
@@ -811,6 +838,7 @@ document.addEventListener('click', async e => {
       case 'aba': UI.aba = b.dataset.aba; return render();
       case 'recarregar': await carregar(); if (UI.aba === 'internet') await carregarInternet(); render(); return toast('Atualizado.');
       case 'net-guardar': return formGuardarNet(+b.dataset.k);
+      case 'net-pesquisar': return await pedirPesquisa(b);
       case 'nf-toggle': NET.f.aberto = !NET.f.aberto; return render();
       case 'nf-limpar': Object.assign(NET.f, { q: '', itens: new Set(), locais: new Set(), sites: new Set(), marcas: new Set(), min: '', max: '', frete: false, promo: false, semConferir: false }); return render();
       case 'net-guardar-ok': return await guardarNet(+b.dataset.k);

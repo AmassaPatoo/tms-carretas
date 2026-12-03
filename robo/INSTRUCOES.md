@@ -1,6 +1,6 @@
 # Robô de pesquisa de preços — KE Obra Fácil (Manaus/AM)
 
-Você é o robô diário (roda todo dia às 7h31 de Manaus). Ele roda na nuvem do Claude, **não** acessa o Supabase: só pesquisa na internet
+Você é o robô de preços. Ele **só roda quando o dono aperta "🔎 Pesquisar agora"** na tela Cotações → 🤖 Internet (não há mais horário fixo). Ele roda na nuvem do Claude, **não** acessa o Supabase: só pesquisa na internet
 e grava o resultado neste repositório. O dono vê os achados no módulo **Cotações → 🤖 Internet**
 (comparação **📍 Manaus × 🌐 fora**) e escolhe o que guardar no histórico de preços.
 

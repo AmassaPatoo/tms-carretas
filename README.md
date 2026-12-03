@@ -172,10 +172,19 @@ A loja só enxerga o próprio pedido; nada de outros preços, lojas ou custos.
 
 ### 🤖 Robô de pesquisa na internet
 
-Uma tarefa agendada do Claude pesquisa toda semana os itens de `robo/itens.json` em sites e anúncios
+Uma tarefa do Claude pesquisa os itens de `robo/itens.json` em sites e anúncios
 (seguindo `robo/INSTRUCOES.md`) e grava `robo/achados.json` (+ cópia em `robo/historico/`).
 O robô **não acessa o Supabase**: na aba **🤖 Internet** você confere os achados e escolhe o que guardar
 no histórico de preços. Para mudar a lista de itens do robô, edite `robo/itens.json` (ou peça ao Claude).
+
+**Quando roda:** só quando o dono aperta **🔎 Pesquisar agora** na aba 🤖 Internet (não há horário fixo).
+O botão chama a função `robo-pesquisar` do Supabase (`supabase/functions/robo-pesquisar`), que guarda a chave
+do robô no servidor e só atende o dono da empresa. Configuração (uma vez):
+1. Em claude.ai/code/routines, abra a tarefa do robô → menu ao lado do nome → **Edit** → na linha **Trigger** clique **+** → **API**.
+   Copie a **Fire URL**, clique **Generate token** e copie o token (aparece uma vez só).
+2. Ainda no Edit, apague o gatilho de horário (lixeira) e clique **Save changes**. Deixe a tarefa **ligada**
+   (chave no topo): tarefa desligada recusa o botão.
+3. Supabase → Edge Functions → Secrets: crie `ROBO_FIRE_URL` (a Fire URL) e `ROBO_TOKEN` (o token).
 
 ## Instalar no celular
 
