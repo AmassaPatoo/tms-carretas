@@ -22,6 +22,7 @@ function toNum(s) {
   s = String(s || '').trim().replace(/[R$\s]/g, '');
   if (!s) return 0;
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // '1.500' = mil e quinhentos (jeito brasileiro)
   const n = parseFloat(s); return isNaN(n) ? 0 : n;
 }
 const inNum = v => v ? String(Math.round(v * 100) / 100).replace('.', ',') : '';

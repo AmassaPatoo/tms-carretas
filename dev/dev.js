@@ -180,7 +180,7 @@
         <div class="acoes full"><button type="button" class="btn" data-fechar>Cancelar</button><button class="btn pri" style="width:auto">Salvar plano</button></div>
       </form>`);
   }
-  const lerDin = s => { s = String(s || '').trim().replace(/[R$\s]/g, ''); if (!s) return null; if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
+  const lerDin = s => { s = String(s || '').trim().replace(/[R$\s]/g, ''); if (!s) return null; if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); const n = Number(s); return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
   async function salvarPlano(form, btn) {
     const f = new FormData(form), cod = form.dataset.cod, antigo = DP.lista.find(x => x.codigo === cod);
     const linhas = k => String(f.get(k) || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 30);

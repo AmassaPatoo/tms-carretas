@@ -60,7 +60,7 @@
   const diasAte = iso => Math.round((new Date(iso + 'T00:00:00') - new Date(hojeISO() + 'T00:00:00')) / 864e5);
   const dinheiro = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const valorBR = n => n == null || n === '' ? '' : Number(n).toFixed(2).replace('.', ',');
-  const lerValor = s => { s = String(s || '').trim(); if (!s) return null; const n = s.includes(',') ? Number(s.replace(/\./g, '').replace(',', '.')) : Number(s); return n >= 0 ? Math.round(n * 100) / 100 : NaN; };
+  const lerValor = s => { s = String(s || '').trim(); if (!s) return null; const n = s.includes(',') ? Number(s.replace(/\./g, '').replace(',', '.')) : /^[1-9]\d{0,2}(\.\d{3})+$/.test(s) ? Number(s.replace(/\./g, '')) : Number(s); return n >= 0 ? Math.round(n * 100) / 100 : NaN; };
   const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const mesAno = iso => { const [a, m] = iso.split('-'); return MESES[+m - 1] + '/' + a; };
   function somaMeses(iso, n) {

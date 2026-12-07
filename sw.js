@@ -2,7 +2,7 @@
    Os dados vêm sempre do Supabase (precisa de internet); aqui guardamos só
    os arquivos do app para abrir rápido e mesmo com sinal fraco.
    Ao publicar uma versão nova, aumente o número da VERSAO. */
-const VERSAO = 'plataforma-v45';
+const VERSAO = 'plataforma-v46';
 const ARQUIVOS = [
   './', './index.html', './config.js', './manifest.webmanifest',
   './core/plataforma.js', './core/premium.css', './core/inicio.js', './core/inicio.css', './vendor/supabase.js',
@@ -20,14 +20,21 @@ self.addEventListener('install', e => e.waitUntil(
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k)))).then(() => self.clients.claim())
 ));
-/* Rede primeiro (sempre a versão mais nova); sem internet, usa a cópia guardada. */
+/* Rede primeiro (sempre a versão mais nova); sem internet, usa a cópia guardada.
+   Com sinal fraco, depois de 4 s abre a cópia guardada e a rede termina em segundo
+   plano, atualizando a cópia para a próxima vez.
+   A cópia é guardada SEM o "?…" do endereço: links como aprovar/?t=… ou
+   achados.json?t=123 não enchem o aparelho com uma cópia por abertura. */
+const ESPERA_REDE = 4000;
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request).then(r => {
-      if (r.ok) { const c = r.clone(); caches.open(VERSAO).then(cache => cache.put(e.request, c)); }
-      return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }))
-  );
+  const chave = url.origin + url.pathname;
+  const doCache = () => caches.match(chave).then(r => r || caches.match(e.request, { ignoreSearch: true }));
+  const rede = fetch(e.request).then(r => {
+    if (r.ok && r.type === 'basic') { const c = r.clone(); caches.open(VERSAO).then(cache => cache.put(chave, c)); }
+    return r;
+  });
+  const lento = new Promise(ok => setTimeout(ok, ESPERA_REDE)).then(doCache).then(r => r || rede);
+  e.respondWith(Promise.race([rede, lento]).catch(() => doCache().then(r => r || rede)));
 });
