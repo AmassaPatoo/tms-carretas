@@ -30,6 +30,7 @@ function toNum(s) {
   s = String(s || '').trim().replace(/[R$\s]/g, '');
   if (!s) return 0;
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // '1.500' = mil e quinhentos (jeito brasileiro)
   const n = parseFloat(s); return isNaN(n) ? 0 : n;
 }
 const inMoeda = v => (v === null || v === undefined || v === '') ? '' : Number(v).toFixed(2).replace('.', ',');
@@ -665,7 +666,7 @@ async function excluirLanc(id) {
 }
 async function importarVendas() {
   const a = { p_empresa: EMP, p_de: FIN.mes + '-01', p_ate: fimMes(FIN.mes) };
-  const [n, o] = await Promise.all([P.rpc('fin_importar_vendas', a), P.rpc('fin_importar_orcamentos', a).catch(() => 0)]);
+  const [n, o] = await Promise.all([P.rpc('fin_importar_vendas', a), P.rpc('fin_importar_orcamentos', a).catch(e => { console.warn(e); if (!/could not find|does not exist/i.test(e && e.message || '')) erro(e); return 0; })]);
   const partes = [n ? `${n} venda(s) do site` : '', o ? `${o} orçamento(s)` : ''].filter(Boolean);
   toast(partes.length ? `✓ ${partes.join(' e ')} trazidos para o financeiro.` : 'Nada novo neste mês.', 4000); telaFinanceiro();
 }

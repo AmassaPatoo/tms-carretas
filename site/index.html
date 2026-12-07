@@ -10,9 +10,9 @@
 <meta property="og:title" content="Loja online">
 <meta property="og:description" content="Catálogo com preços e estoque atualizados em tempo real. Peça pelo site ou pelo WhatsApp.">
 <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
-<script src="../vendor/supabase.js"></script>
-<script src="../config.js"></script>
-<script src="../vendor/qrcode.js"></script>
+<meta property="og:image" content="https://amassapatoo.github.io/tms-carretas/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://ilhscefovklryuhdemlv.supabase.co" crossorigin>
 <style>
 :root{--bg:#f3f1ec;--ink:#242421;--orange:#c65317;--muted:#6e6b65;--line:#dedbd5;--ok:#2d7a46}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -168,6 +168,10 @@ h2,h3{margin:12px 0}h2{font-family:Georgia,serif}
 <dialog id="modal"></dialog>
 <div id="toast" class="toast" hidden></div>
 
+<!-- Bibliotecas no fim da página: a vitrine aparece antes de elas terminarem de baixar -->
+<script src="../vendor/supabase.js"></script>
+<script src="../config.js"></script>
+<script src="../vendor/qrcode.js"></script>
 <script>
 (() => {
 'use strict';

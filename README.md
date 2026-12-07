@@ -52,6 +52,7 @@ Rode no **SQL Editor**, em ordem (cada arquivo inteiro → Run):
 19. `019_financeiro_permissao.sql`: corrige o erro "permission denied for function core_plano_tem" no Financeiro.
 20. `020_orcamentos_no_financeiro.sql`: orçamentos aprovados entram no Financeiro (valor a receber e custos a pagar) e nos Relatórios. Já inclui a 019.
 9. `009_remover_assinatura_link.sql`: botão "Remover assinatura" no orçamento, inclusive para a assinatura feita pelo cliente no link (o orçamento volta para "Enviado" e o link antigo é cancelado).
+21. `021_seguranca_ecc.sql`: correções de segurança da auditoria de 2026-12-06. A assinatura do link de aprovação só aceita imagem válida; dono e gerente não religam sistemas desligados pelo administrador; os lançamentos do Financeiro ficam presos à própria empresa; e foram criados índices. Pode rodar mais de uma vez.
 
 > Depois da 002, o app antigo `tms-carretas` para de funcionar. Use a plataforma.
 

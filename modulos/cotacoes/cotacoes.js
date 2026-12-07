@@ -27,6 +27,7 @@ function toNum(s) {
   s = String(s || '').trim().replace(/[R$\s]/g, '');
   if (!s) return NaN;
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // '1.500' = mil e quinhentos (jeito brasileiro)
   return parseFloat(s);
 }
 const pct = v => (v > 0 ? '+' : '') + v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
@@ -512,8 +513,10 @@ async function salvarPrecosPedido(pedId) {
     linhas.push({ empresa_id: EMP, item_id: el.dataset.item, loja_id: ped.loja_id, preco: nao ? null : Math.round(v * 100) / 100, disponivel: !nao, data: hojeISO(), fonte, pedido_id: pedId, obs: null });
   });
   if (inval) return toast('Preço inválido em: ' + inval);
-  await ok(db.from('cot_precos').delete().eq('pedido_id', pedId));
+  // Grava os novos ANTES de apagar os antigos: se a gravação falhar, os preços que já existiam continuam lá.
+  const velhos = (await ok(db.from('cot_precos').select('id').eq('pedido_id', pedId)) || []).map(p => p.id);
   if (linhas.length) await ok(db.from('cot_precos').insert(linhas));
+  if (velhos.length) await ok(db.from('cot_precos').delete().in('id', velhos));
   fecharModal(); toast('Preços salvos.'); await carregar(); render();
 }
 function formAddLoja() {
@@ -805,6 +808,9 @@ document.addEventListener('click', async e => {
   if (e.target.id === 'modal') return fecharModal();
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.dataset.id;
+  // Botões que criam registros: trava enquanto grava (dois toques não duplicam a cotação/preço)
+  const trava = ['salvar-lanc', 'cot-criar', 'ped-manual-salvar'].includes(b.dataset.act);
+  if (trava) { if (b.disabled) return; b.disabled = true; }
   try {
     switch (b.dataset.act) {
       case 'fechar': return fecharModal();
@@ -872,6 +878,7 @@ document.addEventListener('click', async e => {
       case 'loja-nova-cot': return formLoja({}, async nova => { await ok(db.from('cot_pedidos').insert({ empresa_id: EMP, cotacao_id: UI.cotAberta, loja_id: nova.id })); await carregar(); render(); });
     }
   } catch (err) { erro(err); }
+  finally { if (trava && b.isConnected) b.disabled = false; }
 });
 
 document.addEventListener('input', e => {
