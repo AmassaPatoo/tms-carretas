@@ -1,0 +1,3 @@
+ERRO  021_seguranca_ecc.sql  2026-12-07T03:28:27Z
+---
+Falta o segredo SUPABASE_DB_URL
