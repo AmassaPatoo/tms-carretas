@@ -126,13 +126,11 @@
     $('#selEmpresa').disabled = st.empresas.length < 2;
     const podeEquipe = st.empresa && (st.admin || st.empresa.papel === 'dono');
     $('[data-aba="equipe"]').hidden = !podeEquipe;
-    if ($('#btnRH')) {
-    $('#btnRH').hidden = !st.empresa || !st.empresa.modulos.includes('rh');
-    $('#btnRH').textContent = st.admin || ['dono','gerente'].includes(st.empresa?.papel) ? 'RH · Gestão' : 'Meu RH';
-    $('#btnRH').onclick = () => { if (st.empresa?.modulos.includes('rh')) location.href = APPS.rh + '?empresa=' + encodeURIComponent(st.empresa.id); };
-    }
-    $('[data-aba="clientes"]').hidden = !st.empresa;
-    if ((st.aba === 'equipe' && !podeEquipe) || (st.aba === 'clientes' && !st.empresa)) st.aba = 'inicio';
+    // RH é acessado exclusivamente pelo cartão na tela inicial.
+    if ($('#btnRH')) $('#btnRH').hidden = true;
+    const podeClientes = !!st.empresa?.modulos.includes('clientes') && st.catalogo.some(m => m.codigo === 'clientes');
+    $('[data-aba="clientes"]').hidden = !podeClientes;
+    if ((st.aba === 'equipe' && !podeEquipe) || (st.aba === 'clientes' && !podeClientes)) st.aba = 'inicio';
     const aviso = params.get('aviso');
     if (aviso) { toast(aviso, 5500); history.replaceState(null, '', location.pathname); }
     irAba(st.aba);
@@ -145,6 +143,8 @@
   $('#abas').addEventListener('click', e => { const b = e.target.closest('[data-aba]'); if (b) irAba(b.dataset.aba); });
 
   function irAba(aba) {
+    if (aba === 'clientes' && (!st.empresa?.modulos.includes('clientes') || !st.catalogo.some(m => m.codigo === 'clientes'))) aba = 'inicio';
+    if (aba === 'equipe' && !(st.empresa && (st.admin || st.empresa.papel === 'dono'))) aba = 'inicio';
     st.aba = aba;
     $$('#abas [data-aba]').forEach(b => b.classList.toggle('on', b.dataset.aba === aba));
     ({ inicio: abaInicio, clientes: abaClientes, equipe: abaEquipe }[aba] || abaInicio)().catch(erro);
