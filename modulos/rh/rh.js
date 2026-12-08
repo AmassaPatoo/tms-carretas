@@ -159,6 +159,7 @@ function bindPhotos(){
  document.querySelectorAll('[data-view-photo]').forEach(b=>b.onclick=async()=>{if(busy)return;let id=b.dataset.viewPhoto,scope={...key()},comp=month;busy=true;b.disabled=true;try{let result=ok(await db.from('rh_ponto_fotos').select('imagem,criado_em').eq('ponto_id',id).maybeSingle());if(!result){note('A foto não está mais disponível.');await load();return}if(scope.usuario_id!==selected||comp!==month)return;let d=document.createElement('dialog');d.className='camera-dialog';d.innerHTML='<div class="camera-heading"><div><h2>Evidência da batida</h2><small>Foto anexada; não houve reconhecimento automático de identidade.</small></div><button type="button" data-close>×</button></div><img class="captured-photo" alt="Selfie anexada ao registro de ponto"><p class="muted">Anexada em '+esc(fmt(result.criado_em))+'</p><div class="line"><button type="button" data-done>Fechar</button>'+(manager?'<button type="button" class="point-danger" data-remove>Remover foto</button>':'')+'</div>';d.querySelector('img').src=result.imagem;document.body.append(d);let close=()=>closePhotoDialog(d);d.querySelector('[data-close]').onclick=close;d.querySelector('[data-done]').onclick=close;d.addEventListener('cancel',e=>{e.preventDefault();close()});let rem=d.querySelector('[data-remove]');if(rem)rem.onclick=async()=>{if(busy||!confirm('Remover somente esta foto? A batida de ponto permanecerá intacta.'))return;busy=true;rem.disabled=true;try{let rows=ok(await db.from('rh_ponto_fotos').delete().eq('ponto_id',id).select('ponto_id'));if(rows.length!==1)throw Error('Foto não removida.');close();await load();note('Foto removida. Ponto preservado.')}catch(e){fail(e)}finally{busy=false;rem.disabled=false}};d.showModal()}catch(e){fail(e)}finally{busy=false;b.disabled=false}});
 }
 
+const isTestRecord=s=>['teste','registro de teste','jornada de teste','lançamento de teste'].includes(String(s||'').trim().toLowerCase());
 function pointHistory(visible){const flags=calc().pointFlags;
  let h='<div class="line"><button id="export">Exportar registros ativos CSV</button>'+(manager&&visible.length?'<button id="pointSelectAll" type="button">Selecionar todos</button><button id="pointCancelSelected" type="button" disabled class="point-danger">Excluir selecionados (0)</button>':'')+'</div>';
  if(manager&&visible.length)h+='<p class="muted">Para limpar testes, selecione as batidas e exclua. As batidas originais ficam preservadas no histórico.</p>';
@@ -167,9 +168,44 @@ function pointHistory(visible){const flags=calc().pointFlags;
  for(const p of visible.slice().reverse())h+='<div class="point-item">'+(manager?'<input type="checkbox" data-point-check="'+esc(p.id)+'" aria-label="Selecionar '+esc(labels[p.tipo]+' '+fmt(p.registrado_em))+'">':'')+'<div class="point-info"><b>'+esc(labels[p.tipo])+'</b><small>'+esc(fmt(p.registrado_em))+'</small><small>'+esc(p.latitude==null?'Localização não informada':p.latitude.toFixed(5)+', '+p.longitude.toFixed(5)+' (±'+Math.round(p.precisao)+' m)')+'</small>'+((flags.get(p.id)?.outside)?'<span class="shift-chip '+(flags.get(p.id).approved?'shift-approved':'shift-pending')+'">'+(flags.get(p.id).approved?'Fora da escala · conferida':'Fora da escala · pendente')+'</span>':'')+photoBadge(p)+'</div><details class="point-id"><summary>ID</summary><small>'+esc(p.id)+'</small></details>'+(manager?'<button type="button" class="point-danger" data-cancel-point="'+esc(p.id)+'">Excluir</button>':'')+'</div>';
  h+='</div>';
  let archived=cancelledPoints.filter(p=>day(p.registrado_em).startsWith(month));
- if(archived.length)h+='<details class="point-archive"><summary>Batidas canceladas ('+archived.length+')</summary>'+archived.slice().reverse().map(p=>'<div class="point-item"><div class="point-info"><b>'+esc(labels[p.tipo])+' · '+esc(fmt(p.registrado_em))+'</b><small>Cancelada em '+esc(fmt(p.cancelado_em))+'</small><small>Motivo: '+esc(p.motivo_cancelamento)+'</small>'+photoBadge(p)+(manager?'<small>Responsável: '+esc(members.find(x=>x.id===p.cancelado_por)?.nome||p.cancelado_por)+'</small>':'')+'<details class="point-id"><summary>ID original</summary><small>'+esc(p.id)+'</small></details></div></div>').join('')+'</details>';
- let confirmed=manualDays.filter(x=>x.ativo);if(confirmed.length)h+='<details class="point-archive"><summary>Jornadas confirmadas manualmente ('+confirmed.length+')</summary>'+confirmed.map(x=>'<div class="point-item"><div class="point-info"><b>'+dateBr(x.dia)+' · Já trabalhou</b><small>'+esc(time5(x.inicio)+'–'+time5(x.fim))+' · '+hr(workDuration({...x,tipo:'trabalho',tem_intervalo:!!x.intervalo_inicio})*60000)+'</small><small>Justificativa: '+esc(x.observacao)+'</small><small>Confirmado em '+esc(fmt(x.registrado_em))+'</small></div></div>').join('')+'</details>';return h;
+ if(archived.length)h+='<details class="point-archive"><summary>Batidas canceladas ('+archived.length+')</summary>'+archived.slice().reverse().map(p=>'<div class="point-item"><div class="point-info"><b>'+esc(labels[p.tipo])+' · '+esc(fmt(p.registrado_em))+'</b><small>Cancelada em '+esc(fmt(p.cancelado_em))+'</small><small>Motivo: '+esc(p.motivo_cancelamento)+'</small>'+photoBadge(p)+(manager?'<small>Responsável: '+esc(members.find(x=>x.id===p.cancelado_por)?.nome||p.cancelado_por)+'</small>':'')+'<details class="point-id"><summary>ID original</summary><small>'+esc(p.id)+'</small></details></div>'+(manager&&isTestRecord(p.motivo_cancelamento)?'<button type="button" class="point-danger" data-purge-point="'+esc(p.id)+'">Apagar permanentemente</button>':'')+'</div>').join('')+'</details>';
+ let confirmed=manualDays.filter(x=>x.ativo),removed=manualDays.filter(x=>!x.ativo);
+ if(confirmed.length)h+='<details class="point-archive"><summary>Jornadas confirmadas manualmente ('+confirmed.length+')</summary>'+confirmed.map(x=>'<div class="point-item"><div class="point-info"><b>'+dateBr(x.dia)+' · Já trabalhou</b><small>'+esc(time5(x.inicio)+'–'+time5(x.fim))+' · '+hr(workDuration({...x,tipo:'trabalho',tem_intervalo:!!x.intervalo_inicio})*60000)+'</small><small>Justificativa: '+esc(x.observacao)+'</small><small>Confirmado em '+esc(fmt(x.registrado_em))+'</small></div>'+(manager?'<button type="button" class="point-danger" data-cancel-manual="'+esc(x.dia)+'">Cancelar jornada</button>':'')+'</div>').join('')+'</details>';
+ if(removed.length)h+='<details class="point-archive"><summary>Jornadas manuais canceladas ('+removed.length+')</summary>'+removed.map(x=>'<div class="point-item"><div class="point-info"><b>'+dateBr(x.dia)+' · Cancelada</b><small>'+esc(time5(x.inicio)+'–'+time5(x.fim))+'</small><small>Justificativa: '+esc(x.observacao)+'</small><small>Última alteração: '+esc(fmt(x.registrado_em))+'</small></div>'+(manager&&isTestRecord(x.observacao)?'<button type="button" class="point-danger" data-purge-manual="'+esc(x.dia)+'">Apagar permanentemente</button>':'')+'</div>').join('')+'</details>';
+ if(manager&&(archived.length||confirmed.length||removed.length))h+='<p class="muted point-purge-note">Exclusão definitiva disponível apenas para testes cancelados, identificados como “Registro de teste”, “Jornada de teste”, “Lançamento de teste” ou “Teste”. Não apague registros reais de trabalho.</p>';
+ return h;
 }
+
+function bindPointPurge(){
+ if(!manager)return;
+ const scope={...key()},comp=month;
+ function inScope(){return scope.empresa_id===emp&&scope.usuario_id===selected&&comp===month}
+ async function run(b,action,msg){
+  if(busy||!inScope())return;
+  busy=true;b.disabled=true;
+  try{await action();await refreshStaff();await load();note(msg)}
+  catch(e){fail(e)}finally{busy=false;b.disabled=false}
+ }
+ document.querySelectorAll('[data-purge-point]').forEach(b=>b.onclick=()=>{
+  if(busy||!inScope())return;
+  const p=cancelledPoints.find(x=>x.id===b.dataset.purgePoint&&isTestRecord(x.motivo_cancelamento)&&day(x.registrado_em).startsWith(comp));if(!p)return;
+  if(prompt('Excluir definitivamente esta batida de teste e sua selfie, se houver?\n'+labels[p.tipo]+' · '+fmt(p.registrado_em)+'\nEsta ação não pode ser desfeita pelo sistema. Digite APAGAR para confirmar:','')!=='APAGAR')return;
+  run(b,async()=>{let rows=ok(await db.from('rh_pontos').delete().eq('empresa_id',scope.empresa_id).eq('usuario_id',scope.usuario_id).eq('id',p.id).eq('cancelado',true).select('id'));if(rows.length!==1)throw Error('Registro não excluído. Verifique se é um teste cancelado e se possui permissão.');},'Batida de teste apagada permanentemente.');
+ });
+ document.querySelectorAll('[data-cancel-manual]').forEach(b=>b.onclick=()=>{
+  if(busy||!inScope())return;
+  const x=manualDays.find(x=>x.dia===b.dataset.cancelManual&&x.ativo&&x.dia.startsWith(comp));if(!x)return;
+  if(!confirm('Cancelar a confirmação manual de '+dateBr(x.dia)+'? A jornada sairá da estimativa de pagamento e será preservada no histórico.'))return;
+  run(b,async()=>{let rows=ok(await db.from('rh_jornadas_manuais').update({ativo:false}).eq('empresa_id',scope.empresa_id).eq('usuario_id',scope.usuario_id).eq('dia',x.dia).eq('ativo',true).select('dia'));if(rows.length!==1)throw Error('Jornada não cancelada.');},'Jornada manual cancelada. Demonstrativo atualizado.');
+ });
+ document.querySelectorAll('[data-purge-manual]').forEach(b=>b.onclick=()=>{
+  if(busy||!inScope())return;
+  const x=manualDays.find(x=>x.dia===b.dataset.purgeManual&&!x.ativo&&isTestRecord(x.observacao)&&x.dia.startsWith(comp));if(!x)return;
+  if(prompt('Excluir definitivamente a jornada manual de teste de '+dateBr(x.dia)+'? A escala original, se existir, não será alterada. Digite APAGAR para confirmar:','')!=='APAGAR')return;
+  run(b,async()=>{let rows=ok(await db.from('rh_jornadas_manuais').delete().eq('empresa_id',scope.empresa_id).eq('usuario_id',scope.usuario_id).eq('dia',x.dia).eq('ativo',false).select('dia'));if(rows.length!==1)throw Error('Jornada não excluída. Verifique se é um teste cancelado e se possui permissão.');},'Jornada manual de teste apagada permanentemente.');
+ });
+}
+
 function bindPointHistory(){
  if(!manager||!$('pointCancelSelected'))return;
  let checks=[...document.querySelectorAll('[data-point-check]')],scope={...key()},comp=month;
@@ -178,7 +214,7 @@ function bindPointHistory(){
  checks.forEach(b=>b.onchange=sync);$('pointSelectAll').onclick=()=>{if(busy)return;let on=chosen().length!==checks.length;checks.forEach(b=>b.checked=on);sync()};
  async function cancel(ids){
   if(busy||scope.usuario_id!==selected||comp!==month||!ids.length)return;
-  let motivo=prompt('Informe o motivo para excluir '+ids.length+' batida(s) dos cálculos. O registro original será preservado.','Registro de teste');
+  let motivo=prompt('Informe o motivo para excluir '+ids.length+' batida(s) dos cálculos. O registro original será preservado. Para testes, use Registro de teste.','');
   if(motivo===null)return;motivo=motivo.trim();if(!motivo||motivo.length>500){note('Informe um motivo válido de até 500 caracteres.');return;}
   if(!confirm('Confirmar cancelamento de '+ids.length+' batida(s)? As horas e valores serão recalculados. Confira se nenhuma jornada real será afetada.'))return;
   busy=true;let buttons=[...document.querySelectorAll('[data-cancel-point]'),$('pointCancelSelected'),$('pointSelectAll')];buttons.forEach(b=>b.disabled=true);checks.forEach(b=>b.disabled=true);
@@ -237,7 +273,7 @@ function bind(){if($('person'))$('person').onchange=()=>{if(busy){$('person').va
  if($('profile')){$('profile').elements.usuario_id.onchange=e=>{let f=$('profile').elements,c=staff.find(x=>x.usuario_id===e.target.value);f.cargo.value=c?.cargo||'';f.local_base.value=c?.local_base||'';f.regime.value=c?.regime||'mensal';f.valor.value=c?.valor??'';f.ativo.value=String(c?.ativo??true)}}
  handle('profile',async f=>{let data={...f,empresa_id:emp,valor:Number(f.valor),ativo:f.ativo==='true'};ok(await db.from('rh_colaboradores').upsert(data,{onConflict:'empresa_id,usuario_id'}));selected=f.usuario_id});
  bindCalendar();
- bindPayment();bindPointHistory();bindPhotos();bindReviews();
+ bindPayment();bindPointHistory();bindPointPurge();bindPhotos();bindReviews();
  document.querySelectorAll('[data-point]').forEach(b=>b.onclick=()=>mark(b.dataset.point,b.dataset.exception==='true'));
  if($('export'))$('export').onclick=()=>{let cells=[['ID','Data e hora (Manaus)','Tipo','Latitude','Longitude','Precisão (m)'],...points.filter(p=>day(p.registrado_em).startsWith(month)).map(p=>[p.id,fmt(p.registrado_em),labels[p.tipo],p.latitude,p.longitude,p.precisao])];let blob=new Blob(['\ufeff'+cells.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='ponto-'+month+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 }
