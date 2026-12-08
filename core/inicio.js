@@ -9,7 +9,7 @@
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 
   /* Módulos que têm app próprio dentro da pasta modulos/ */
-  const APPS = { orcamentos: 'modulos/orcamentos/index.html', carreta: 'modulos/carreta/index.html', cotacoes: 'modulos/cotacoes/index.html', romaneios: 'modulos/romaneios/index.html', loja: 'modulos/loja/index.html' };
+  const APPS = { orcamentos: 'modulos/orcamentos/index.html', carreta: 'modulos/carreta/index.html', cotacoes: 'modulos/cotacoes/index.html', romaneios: 'modulos/romaneios/index.html', loja: 'modulos/loja/index.html', rh: 'modulos/rh/index.html' };
   const ICONES = { 'users': '👥', 'file-text': '📄', 'truck': '🚛', 'tag': '🏷️', 'truck-box': '🚚', 'store': '🏪' };
   const PAPEIS = { dono: 'Dono', gerente: 'Gerente', usuario: 'Usuário', admin: 'Administrador' };
 
