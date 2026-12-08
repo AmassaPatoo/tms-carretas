@@ -262,7 +262,7 @@
           <select data-papel aria-label="Papel">${['usuario', 'gerente', 'dono'].map(p => `<option value="${p}"${m.papel === p ? ' selected' : ''}>${PAPEIS[p]}</option>`).join('')}</select>
           <button class="btn sm perigo" data-remover>Remover</button>`}
         </div>`).join('') || '<div class="card vazio">Ninguém na equipe ainda.</div>'}</div>`;
-    $('[data-ficha]').forEach(b => b.onclick = () => { const m = membros.find(x => x.usuario_id === b.closest('[data-u]').dataset.u); if (m) abrirFicha(m, st.empresa.id, b); });
+    $$('[data-ficha]').forEach(b => b.onclick = () => { const m = membros.find(x => x.usuario_id === b.closest('[data-u]').dataset.u); if (m) abrirFicha(m, st.empresa.id, b); });
     $('#fMembro').onsubmit = async e => {
       e.preventDefault(); const f = dados(e.target);
       await ocupado(e.submitter, async () => {
