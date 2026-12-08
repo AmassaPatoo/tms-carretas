@@ -126,9 +126,11 @@
     $('#selEmpresa').disabled = st.empresas.length < 2;
     const podeEquipe = st.empresa && (st.admin || st.empresa.papel === 'dono');
     $('[data-aba="equipe"]').hidden = !podeEquipe;
+    if ($('#btnRH')) {
     $('#btnRH').hidden = !st.empresa || !st.empresa.modulos.includes('rh');
     $('#btnRH').textContent = st.admin || ['dono','gerente'].includes(st.empresa?.papel) ? 'RH · Gestão' : 'Meu RH';
     $('#btnRH').onclick = () => { if (st.empresa?.modulos.includes('rh')) location.href = APPS.rh + '?empresa=' + encodeURIComponent(st.empresa.id); };
+    }
     $('[data-aba="clientes"]').hidden = !st.empresa;
     if ((st.aba === 'equipe' && !podeEquipe) || (st.aba === 'clientes' && !st.empresa)) st.aba = 'inicio';
     const aviso = params.get('aviso');
