@@ -257,10 +257,12 @@
       </div>
       <div class="lista">${membros.map(m => `<div class="linha" data-u="${m.usuario_id}">
           <div class="info"><b>${esc(m.nome || m.email)}</b><small>${esc(m.email)}</small></div>
+          <button type="button" class="btn sm ficha-btn" data-ficha>Ficha cadastral</button>
           ${m.usuario_id === st.user.id && !st.admin ? `<span class="tag">${PAPEIS[m.papel]} (você)</span>` : `
           <select data-papel aria-label="Papel">${['usuario', 'gerente', 'dono'].map(p => `<option value="${p}"${m.papel === p ? ' selected' : ''}>${PAPEIS[p]}</option>`).join('')}</select>
           <button class="btn sm perigo" data-remover>Remover</button>`}
         </div>`).join('') || '<div class="card vazio">Ninguém na equipe ainda.</div>'}</div>`;
+    $('[data-ficha]').forEach(b => b.onclick = () => { const m = membros.find(x => x.usuario_id === b.closest('[data-u]').dataset.u); if (m) abrirFicha(m, st.empresa.id, b); });
     $('#fMembro').onsubmit = async e => {
       e.preventDefault(); const f = dados(e.target);
       await ocupado(e.submitter, async () => {
@@ -278,6 +280,68 @@
       if (!confirm(`Remover ${linha.querySelector('b').textContent} da equipe?`)) return;
       try { await P.rpc('core_remover_membro', { p_empresa: st.empresa.id, p_usuario: linha.dataset.u }); toast('Removido.'); abaEquipe(); }
       catch (ex) { erro(ex); }
+    });
+  }
+
+
+  /* ---------------- ficha cadastral privada ---------------- */
+  const cpfDigits = v => String(v || '').replace(/\D/g, '');
+  const cpfMask = v => cpfDigits(v).slice(0,11).replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1-$2');
+  function cpfValido(v) {
+    if (!/^\d{11}$/.test(v) || /^(\d)\1{10}$/.test(v)) return false;
+    for (let n=9;n<=10;n++) {
+      let sum=0; for(let i=0;i<n;i++) sum+=Number(v[i])*(n+1-i);
+      let digit=(sum*10)%11; if(digit===10)digit=0;
+      if(digit!==Number(v[n]))return false;
+    }
+    return true;
+  }
+  function podeFicha(empresa) { return st.empresa?.id===empresa && (st.admin || st.empresa.papel==='dono'); }
+  async function abrirFicha(m, empresa, btn) {
+    if(!podeFicha(empresa))return;
+    await ocupado(btn,async()=>{
+      try {
+        const atual=ok(await db.from('core_fichas_colaboradores').select('nome_completo,cpf,email_contato,nascimento,endereco,atualizado_em').eq('empresa_id',empresa).eq('usuario_id',m.usuario_id).maybeSingle());
+        if(!podeFicha(empresa)||st.aba!=='equipe')return;
+        if($('#modal').open)return;
+        const hoje=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Manaus',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+        modal('<h3>Ficha cadastral</h3><p class="sub">Dados pessoais · acesso restrito ao dono da empresa e ao administrador da plataforma.</p>'+
+          '<div class="ficha-meta"><b>'+esc(m.nome||m.email)+'</b><small>Conta de acesso: '+esc(m.email)+'</small></div>'+
+          '<form id="fFicha" class="form-grid" autocomplete="off">'+
+          '<label class="full">Nome completo<input name="nome_completo" required maxlength="200" value="'+esc(atual?.nome_completo??m.nome??'')+'" placeholder="Nome completo do colaborador"></label>'+
+          '<label>CPF<input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="'+esc(cpfMask(atual?.cpf))+'"></label>'+
+          '<label>Data de nascimento<input name="nascimento" type="date" min="1900-01-01" max="'+esc(hoje)+'" value="'+esc(atual?.nascimento||'')+'"></label>'+
+          '<label class="full">E-mail de contato<input name="email_contato" type="email" maxlength="254" value="'+esc(atual?.email_contato??m.email??'')+'"></label>'+
+          '<label class="full">Endereço residencial<textarea name="endereco" rows="3" maxlength="1000" placeholder="Rua, número, bairro, complemento, cidade, UF e CEP">'+esc(atual?.endereco||'')+'</textarea></label>'+
+          '<p class="sub full ficha-nota">O e-mail de contato é separado do login. Preencha somente os dados necessários. '+(atual?'Última atualização: '+esc(new Date(atual.atualizado_em).toLocaleString('pt-BR',{timeZone:'America/Manaus'}))+'.':'Nenhuma ficha salva ainda.')+'</p>'+
+          '<div class="acoes full ficha-acoes">'+(atual?'<button type="button" class="btn perigo" id="excluirFicha">Excluir ficha</button>':'')+'<button type="button" class="btn" id="fecharFicha">Fechar</button><button type="submit" class="btn pri" style="width:auto">Salvar ficha</button></div></form>');
+        const form=$('#fFicha'),cpf=form.elements.cpf;
+        let gravando=false;
+        cpf.oninput=()=>{cpf.value=cpfMask(cpf.value);cpf.setCustomValidity('')};
+        $('#fecharFicha').onclick=()=>{if(!gravando)fecharModal()};
+        form.onsubmit=async e=>{
+          e.preventDefault();if(gravando||!podeFicha(empresa))return;
+          const f=dados(form),doc=cpfDigits(f.cpf);
+          if(doc&&!cpfValido(doc)){cpf.setCustomValidity('Informe um CPF válido ou deixe o campo vazio.');cpf.reportValidity();return;}
+          if(!f.nome_completo.trim()){toast('Informe o nome completo.');return;}
+          if(f.nascimento&&f.nascimento>hoje){toast('A data de nascimento não pode ser futura.');return;}
+          const data={empresa_id:empresa,usuario_id:m.usuario_id,nome_completo:f.nome_completo.trim(),cpf:doc||null,email_contato:f.email_contato.trim()||null,nascimento:f.nascimento||null,endereco:f.endereco.trim()||null};
+          gravando=true;await ocupado(e.submitter,async()=>{try{
+            const rows=ok(await db.from('core_fichas_colaboradores').upsert(data,{onConflict:'empresa_id,usuario_id'}).select('usuario_id'));
+            if(rows.length!==1)throw Error('Ficha não salva.');
+            if($('#fFicha')===form)fecharModal();toast('Ficha cadastral salva.');
+          }catch(ex){toast(traduz(ex.message||'Não foi possível salvar a ficha.'),6500)}finally{gravando=false}});
+        };
+        const excluir=$('#excluirFicha');
+        if(excluir)excluir.onclick=async()=>{
+          if(gravando||!podeFicha(empresa)||!confirm('Excluir os dados pessoais desta ficha? O login, a equipe, os pontos e as escalas não serão alterados.'))return;
+          gravando=true;await ocupado(excluir,async()=>{try{
+            const rows=ok(await db.from('core_fichas_colaboradores').delete().eq('empresa_id',empresa).eq('usuario_id',m.usuario_id).select('usuario_id'));
+            if(rows.length!==1)throw Error('Ficha não encontrada ou sem permissão.');
+            if($('#fFicha')===form)fecharModal();toast('Ficha excluída.');
+          }catch(ex){toast(traduz(ex.message||'Não foi possível excluir a ficha.'),6500)}finally{gravando=false}});
+        };
+      }catch(ex){toast(traduz(ex.message||'Não foi possível carregar a ficha.'),6500)}
     });
   }
 
