@@ -154,7 +154,7 @@ function bindPointHistory(){
   if(!confirm('Confirmar cancelamento de '+ids.length+' batida(s)? As horas e valores serão recalculados. Confira se nenhuma jornada real será afetada.'))return;
   busy=true;let buttons=[...document.querySelectorAll('[data-cancel-point]'),$('pointCancelSelected'),$('pointSelectAll')];buttons.forEach(b=>b.disabled=true);checks.forEach(b=>b.disabled=true);
   try{let rows=ok(await db.from('rh_pontos').update({cancelado:true,motivo_cancelamento:motivo}).eq('empresa_id',scope.empresa_id).eq('usuario_id',scope.usuario_id).eq('cancelado',false).in('id',ids).select('id'));await refreshStaff();await load();note(rows.length+' batida(s) cancelada(s). '+(rows.length!==ids.length?'Algumas já não estavam disponíveis. ':'')+'Horas e demonstrativo atualizados.')}
-  catch(e){fail(e)}finally{busy=false;buttons.forEach(b=>b.disabled=false);checks.forEach(b=>b.disabled=false);if($('pointCancelSelected')){$('pointCancelSelected').disabled=true;if($('pointSelectAll'))$('pointSelectAll').disabled=false}}
+  catch(e){fail(e)}finally{busy=false;buttons.forEach(b=>b.disabled=false);checks.forEach(b=>b.disabled=false);if($('pointCancelSelected')){if(checks[0]?.isConnected)sync();else $('pointCancelSelected').disabled=true;if($('pointSelectAll'))$('pointSelectAll').disabled=false}}
  }
  $('pointCancelSelected').onclick=()=>cancel(chosen());document.querySelectorAll('[data-cancel-point]').forEach(b=>b.onclick=()=>cancel([b.dataset.cancelPoint]));sync();
 }
