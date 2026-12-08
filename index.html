@@ -25,7 +25,7 @@
 </script>
 <script defer src="vendor/supabase.js"></script>
 <script defer src="core/plataforma.js"></script>
-<script defer src="core/inicio.js"></script>
+<script defer src="core/inicio.js?v=5.1.1"></script>
 </head>
 <body>
 
@@ -82,9 +82,8 @@
 
   <nav class="abas" id="abas">
     <button data-aba="inicio" class="on">🏠 Início</button>
-    <button data-aba="clientes">👥 Clientes</button>
+    <button data-aba="clientes" hidden>👥 Clientes</button>
     <button data-aba="equipe" hidden>🧑‍🤝‍🧑 Equipe</button>
-    <button id="btnRH" hidden>RH · Meu ponto</button>
   </nav>
 
   <main id="conteudo" class="conteudo"></main>
